@@ -5,7 +5,7 @@ import {Readable} from 'node:stream';
 import {pathToFileURL} from 'node:url';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {simulate,validateTape,MINUTE,rulesFor,marketTime} from './public/paper-engine.js';
+import {simulate,validateTape,MINUTE,rulesFor,marketTime,walkForward} from './public/paper-engine.js';
 import {sampleTape} from './public/paper-sample.js';
 import {makeFeed,poolLevel} from './paper-feed.mjs';
 import {paperRunner} from './paper-runner.mjs';
@@ -62,6 +62,14 @@ test('Wilder RSI, volume-weighted session VWAP and DST-aware opening clock',()=>
   assert.equal(r.points[1].vwap,(100.5+2*101.5)/3);
   assert.equal(marketTime(Date.parse('2026-07-06T13:30:00Z')).minute,570);
   assert.equal(marketTime(Date.parse('2026-12-01T14:30:00Z')).minute,570);
+});
+test('walk-forward weights stay frozen during the evaluation day',()=>{
+  const reference=simulate(small(390));
+  const rows=walkForward(tape,rulesFor());
+  assert.equal(rows[0].trained,false);assert.equal(rows[1].prior,reference.trades.length);
+  const frozen=simulate(small(390,390),{},reference.model,true,false);
+  assert.deepEqual(frozen.model,reference.model);assert.deepEqual(frozen.summary,rows[1].frozen);
+  assert.deepEqual(walkForward(small(780),rulesFor()),rows.slice(0,2));
 });
 test('missing, stale, out-of-order and future evidence cannot cause paper entries',()=>{
   const v=small(90);

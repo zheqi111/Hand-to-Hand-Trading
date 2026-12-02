@@ -1,4 +1,4 @@
-import {simulate,rulesFor,marketTime} from './paper-engine.js';
+import {simulate,rulesFor,marketTime,walkForward} from './paper-engine.js';
 import {sampleTape} from './paper-sample.js';
 const $ = id=>document.getElementById(id);
 const usd = n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
@@ -8,15 +8,18 @@ const et = t=>new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',h
 const make = (tag,value)=>{const e=document.createElement(tag); e.textContent=value; return e;};
 const opt = (label,value)=>new Option(label,value);
 const sample = sampleTape();
-let tape, result, baseline, segment, view='trades', live=false, imported, archiveId='', revision='', pollBusy=false, modeVersion=0;
+let tape, result, baseline, segment, walkRows, openingModel, view='trades', live=false, imported, archiveId='', revision='', pollBusy=false, modeVersion=0;
 let selectedTape=sample;
 const sampleRules = ()=>rulesFor({stop:+$('stop').value,target:+$('target').value,fee:+$('fee').value});
 const say = msg=>{$('message').textContent=msg;};
 function tone(node,n) {node.className=n>0?'positive':n<0?'negative':'';}
 function display(data,rules,seed={},keep=false) {
   const previousDay=keep?$('day').value:null;
-  const current=simulate(data,rules,seed), fixed=simulate(data,rules,{},false);
+  const compatible=!data.rules || Object.keys(rules).every(k=>rules[k]===data.rules[k]);
+  const initial=compatible ? seed : {};
+  const current=simulate(data,rules,initial), fixed=simulate(data,rules,{},false);
   tape=data; result=current; baseline=fixed;
+  openingModel=initial;walkRows=null;
   const m=result.summary;
   $('results').hidden=false; $('source').textContent=data.source;
   $('scope').textContent=data.frames.length+' candles · '+result.days.length+' sessions';
@@ -86,6 +89,11 @@ function journal(){
     columns(['Session','30-minute check','Strategy after check','Reason']);
     $('detail').textContent='At 10:00 ET the agent compares the first five minutes with the full opening move, VWAP and trend persistence.';
     for(const d of result.days)rows.push(cells([d.day,d.opening,d.style,d.review||'Awaiting the opening window.']));
+  }else if(view==='holdout'){
+    columns(['Test session','Prior closed trades','Frozen trades','Frozen win rate','Frozen net P&L','Fixed net P&L']);
+    $('detail').textContent='Each session is tested with the weights it had at the open. That day’s results become available for the next session. Net P&L covers closed trades.';
+    walkRows??=walkForward(tape,result.rules,openingModel);
+    for(const row of walkRows)rows.push(cells([row.day,row.prior,row.trained?row.frozen.count:'Warm-up',row.trained?percent(row.frozen.winRate):'—',row.trained?usd(row.frozen.net):'—',row.trained?usd(row.fixed.net):'—']));
   }else{
     columns(['Setup and GEX regime','Closed examples','Next threshold adjustment']);
     $('detail').textContent='Adaptive rules earned '+usd(result.summary.net)+' across '+result.summary.count+' closed trades. Fixed rules earned '+usd(baseline.summary.net)+' across '+baseline.summary.count+' on the same tape. Negative adjustments make the next entry easier.';
@@ -100,7 +108,7 @@ function download(value,name){
   const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
   const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-$('export').onclick=()=>download({symbol:tape.symbol,source:tape.source,rules:result.rules,summary:result.summary,fixed:baseline.summary,days:result.days,trades:result.trades,model:result.model,open:result.position,unresolved:result.unresolved},'paper-results.json');
+$('export').onclick=()=>download({symbol:tape.symbol,source:tape.source,rules:result.rules,summary:result.summary,fixed:baseline.summary,walkForward:walkRows??walkForward(tape,result.rules,openingModel),days:result.days,trades:result.trades,model:result.model,open:result.position,unresolved:result.unresolved},'paper-results.json');
 $('export-tape').onclick=()=>download(tape,'paper-tape.json');
 $('cursor').oninput=inspect;$('day').onchange=setDay;
 new ResizeObserver(()=>{if(!$('results').hidden && result)draw(+$('cursor').value);}).observe($('chart'));

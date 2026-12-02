@@ -135,7 +135,7 @@ function entryQuote(f, symbol, day, side, at) {
     fresh(q.time,at,1) && (q.ask - q.bid) / q.ask <= 0.15)
     .sort((a,b) => Math.abs(contractInfo(a.id,symbol,day).strike - f.bar.close) - Math.abs(contractInfo(b.id,symbol,day).strike - f.bar.close) || a.id.localeCompare(b.id))[0];
 }
-export function simulate(tape, settings = {}, seed = {}, adaptive = true) {
+export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn = true) {
   validateTape(tape);
   if (!seed || typeof seed !== 'object' || Array.isArray(seed) || Object.keys(seed).length > 12 ||
       Object.entries(seed).some(([key,s])=> !/^(Breakout|Pullback) \/ (call|put) \/ (positive|negative|flat)$/.test(key) ||
@@ -179,8 +179,10 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true) {
         const pnl = Math.round(((q.bid-position.entry)*100 - 2*rules.fee)*100)/100;
         const trade = {...position,exit:q.bid,exitTime:q.time,exitSeenAt:f.at,reason:exit,pnl,returnPct:100*pnl/(position.entry*100)};
         trades.push(trade); net += pnl;
-        const stats = model[position.key] ??= {count:0,reward:0};
-        stats.count++; stats.reward += clamp(trade.returnPct/100,-0.5,0.5);
+        if (learn) {
+          const stats = model[position.key] ??= {count:0,reward:0};
+          stats.count++; stats.reward += clamp(trade.returnPct/100,-0.5,0.5);
+        }
         signal = {label:exit,why:exit + ' at the observed bid.'};
         position = null; cooldown = at + 2*MINUTE;
       }
@@ -209,4 +211,27 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true) {
   const wins = trades.filter(t=>t.pnl>0).length;
   return {points,trades,model,position,pending,unresolved,rules,days:days.map(d=>({day:d.day,opening:d.opening,review:d.review,style:d.style,partial:d.partial})),
     summary:{count:trades.length,wins,winRate:trades.length?wins/trades.length:null,net:Math.round(net*100)/100,drawdown:Math.round(drawdown*100)/100}};
+}
+
+// Score each day with weights frozen at its open, then update memory for the next day.
+export function walkForward(tape, rules, seed = {}) {
+  validateTape(tape);
+  const sessions = new Map();
+  for (const frame of tape.frames) {
+    const {day} = marketTime(stamp(frame.bar.time));
+    if (!sessions.has(day)) sessions.set(day,[]);
+    sessions.get(day).push(frame);
+  }
+  const rows = [];
+  let model = seed;
+  for (const [day, frames] of sessions) {
+    const slice = {symbol:tape.symbol,source:tape.source,frames};
+    const prior = Object.values(model).reduce((n, item)=>n+item.count,0);
+    const frozen = simulate(slice,rules,model,true,false);
+    const fixed = simulate(slice,rules,{},false,false);
+    rows.push({day,prior,trained:prior>0,frozen:frozen.summary,fixed:fixed.summary,
+      openAtEnd:Boolean(frozen.position),fixedOpenAtEnd:Boolean(fixed.position)});
+    model = simulate(slice,rules,model).model;
+  }
+  return rows;
 }
