@@ -1,0 +1,192 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {mkdtemp,rm,mkdir,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {simulate,sessionScore,walkForward,rulesFor,MINUTE} from './public/paper-engine.js';
+import {sampleTape} from './public/paper-sample.js';
+import {paperRunner} from './paper-runner.mjs';
+import {makeFeed} from './paper-feed.mjs';
+import {connectQuotes} from './paper-stream.mjs';
+
+const tape=sampleTape();
+const firstSession=()=>({...tape,frames:structuredClone(tape.frames.slice(0,390))});
+function entryTape() {
+  const data=firstSession(), idx=simulate(data).points.findIndex(p=>p.label==='Paper entry');
+  assert.ok(idx>0);
+  data.frames=data.frames.slice(0,idx+1);
+  return data;
+}
+
+test('fills recheck RSI, learned threshold and GEX and explain cancellations',()=>{
+  const d=entryTape(), last=d.frames.at(-1), prev=d.frames.at(-2);
+  const pending=simulate({...d,frames:d.frames.slice(0,-1)}).pending;
+  assert.ok(pending);
+  const change=structuredClone(d); change.frames.at(-1).gex.net*=-1;
+  const rejected=simulate(change);
+  assert.equal(rejected.position,null);
+  assert.match(rejected.cancellations.at(-1).reason,/GEX regime|threshold/);
+  const weak=structuredClone(d);
+  const b=weak.frames.at(-1).bar;
+  b.close=prev.bar.close-pending.side*2;
+  b.high=Math.max(b.high,b.close);b.low=Math.min(b.low,b.close);
+  assert.equal(simulate(weak).position,null);
+  assert.ok(simulate(weak).cancellations.at(-1).reason);
+  assert.ok(simulate(d).position.score>=simulate(d).position.threshold);
+  last.entriesPaused=true;
+  assert.match(simulate(d).cancellations.at(-1).reason,/paused/);
+});
+
+test('repairs rebuild indicators only when observed and intraday gaps can recover without a repair',()=>{
+  const original=firstSession(), data=firstSession();
+  const removed=data.frames.splice(60,1)[0].bar;
+  const partial=simulate(data);
+  assert.ok(partial.days[0].gaps[0].resumed);
+  assert.equal(partial.points[74].anchor,'VWAP since gap');
+  data.frames[84].repairs=[removed];
+  const fixed=simulate(data), actual=simulate(original);
+  assert.deepEqual(fixed.points.slice(0,84),partial.points.slice(0,84));
+  assert.equal(fixed.points[84].vwap,actual.points[85].vwap);
+  assert.equal(fixed.points[84].rsi,actual.points[85].rsi);
+  assert.equal(fixed.days[0].missingFrom,null);
+});
+
+test('opening thesis is frozen at 09:35 and chop stands aside; replay has a keep-original comparison',()=>{
+  const data=firstSession(), first=simulate({...data,frames:data.frames.slice(0,5)});
+  const opening=simulate(data).days[0];
+  assert.deepEqual(first.days[0].thesis,opening.thesis);
+  const learned=simulate({...data,openingSeed:{Up:{count:6,aligned:1}}});
+  assert.equal(learned.days[0].thesis.style,'Pullback');
+  for (let i=17;i<30;i++){
+    const b=data.frames[i].bar;
+    b.open=520;b.close=520+(i%2?0.1:-0.1);b.low=519.8;b.high=520.2;b.vwap=520;
+  }
+  const r=simulate(data);
+  assert.equal(r.days[0].opening,'Stand aside');
+  assert.equal(r.points.slice(30).some(p=>p.label==='Paper entry'),false);
+  const rows=walkForward(data,rulesFor());
+  assert.deepEqual(rows[0].keepOpening,simulate(data,{}, {},true,false,{keepOpening:true}).summary);
+});
+
+test('intraminute stop, cash limits and daily lock use the observed bid even without a new candle',()=>{
+  const d=entryTape(), pos=simulate(d).position;
+  const at=new Date(Date.parse(pos.entrySeenAt)+3000).toISOString();
+  d.quoteEvents=[{at,time:at,id:pos.id,bid:pos.entry*0.70,ask:pos.entry}];
+  const r=simulate(d,{dailyLoss:20});
+  assert.equal(r.position,null);
+  assert.equal(r.trades.at(-1).reason,'Stop loss');
+  assert.equal(r.trades.at(-1).exitSeenAt,at);
+  assert.equal(r.account.locked,true);
+  assert.equal(r.account.cash,10000+r.summary.net);
+  assert.equal(simulate(firstSession(),{balance:30,dailyLoss:20}).summary.count,0);
+  const later=simulate({...firstSession(),quoteEvents:d.quoteEvents},{dailyLoss:20});
+  assert.equal(later.summary.count,1);
+  const next=simulate({...tape,quoteEvents:d.quoteEvents},{dailyLoss:20});
+  assert.ok(next.trades.some(t=>t.entrySeenAt.slice(0,10)>at.slice(0,10)));
+});
+
+test('scorecard reconciles group totals, unpaid positions and identical observation sets',()=>{
+  const d=entryTape(), p=simulate(d).position;
+  const at=new Date(Date.parse(p.entrySeenAt)+4000).toISOString();
+  d.quoteEvents=[{id:p.id,time:at,at,bid:p.entry/2,ask:p.entry}];
+  const rows=sessionScore(d);
+  for(const row of rows.filter(r=>r.dimension==='Session')) assert.equal(row.open,1);
+  for(const policy of ['Adaptive','Fixed']){
+    const rows=sessionScore(firstSession()).filter(r=>r.policy===policy);
+    const total=rows.find(r=>r.dimension==='Session');
+    for(const type of ['Setup','Entry time ET','GEX']){
+      const group=rows.filter(r=>r.dimension===type);
+      assert.equal(group.reduce((n,r)=>n+r.count,0),total.count);
+      assert.ok(Math.abs(group.reduce((n,r)=>n+r.net,0)-total.net)<0.001);
+    }
+  }
+  const old=entryTape(), held=simulate(old).position;
+  const later=structuredClone(tape.frames[old.frames.length+1]);
+  later.quotes=[];old.frames.push(later);
+  assert.equal(sessionScore(old).find(r=>r.dimension==='Session').unpriced,1);
+  assert.ok(held);
+});
+
+test('paused worker exits on a streamed bid, survives restart and exports the recorded scorecard',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'hth-stream-'));
+  const data=entryTape();
+  let ts=Date.parse(data.frames.at(-1).at),emit;
+  const feed={configured:()=>({alpaca:true,whales:true}),latestBid:async()=>null,
+    collect:async(_s,last)=>({status:'Connected',frames:last?[]:data.frames})};
+  const options={feed,now:()=>ts,subscribe:async(_id,onQuote)=>{emit=onQuote;return ()=>{};}};
+  const id='SPY-2026-11-16',runner=paperRunner(root,async()=>[],options);
+  try {
+    await runner.control({enabled:true,symbol:'SPY',rules:{}});
+    await runner.poll();
+    const held=(await runner.session(id)).checkpoint.position;
+    await runner.control({enabled:false});
+    await assert.rejects(runner.control({enabled:true,symbol:'QQQ',rules:{}}),/open position/);
+    ts+=4000;const at=new Date(ts).toISOString();
+    emit({id:held.id,time:at,at,bid:held.entry/2,ask:held.entry});
+    await runner.quotePoll();
+    const archived=await runner.session(id);
+    assert.equal(archived.checkpoint.position,null);
+    assert.equal(archived.quoteEvents.length,1);
+    const restored=paperRunner(root,async()=>[],options);
+    assert.equal((await restored.session(id)).checkpoint.trades.at(-1).exitSeenAt,at);
+    assert.equal((await restored.info()).config.enabled,false);
+    assert.ok((await restored.scorecard()).rows.every(r=>r.symbol==='SPY'));
+  } finally {runner.stop();await rm(root,{recursive:true,force:true});}
+});
+
+test('the provider backfills a historical hole without creating historical quotes',async()=>{
+  const data=firstSession(), missed=data.frames[60], latest=data.frames[75];
+  const urls=[];
+  const request=async u=>{
+    urls.push(u);
+    const rows=data.frames.slice(60,76).map(({bar:b})=>({t:b.time,o:b.open,h:b.high,l:b.low,c:b.close,v:b.volume,vw:b.vwap}));
+    const response=u.pathname.includes('calendar')?[{date:'2026-11-16',open:'09:30',close:'16:00'}]:
+      u.pathname.includes('/bars')?{bars:{SPY:rows}}:{data:[]};
+    return {ok:true,json:async()=>response};
+  };
+  const feed=makeFeed({env:{},now:()=>Date.parse(latest.at),request});
+  const result=await feed.collect('SPY',data.frames[74].bar.time,null,async()=>[],Date.parse(missed.bar.time));
+  assert.equal(result.frames.length,1);
+  assert.equal(result.frames[0].repairs[0].time,missed.bar.time);
+  assert.equal(result.frames[0].at,latest.at);
+  assert.equal(urls.find(u=>u.pathname.includes('/bars')).searchParams.get('start'),missed.bar.time);
+});
+
+test('a prior-version open position retains its original fill and can close after upgrade',async()=>{
+  const root=await mkdtemp(join(tmpdir(),'hth-upgrade-'));
+  const d=entryTape(), original=simulate(d);const held={...original.position,entry:3.21,stopBid:2.7285,targetBid:4.0125};
+  const id='SPY-2026-11-16';
+  const dir=join(root,'paper');
+  const legacy={...d,engineVersion:1,rules:{stop:15,target:25,fee:0.65},seed:{},
+    checkpoint:{...original,position:held}};
+  let ts=Date.parse(d.frames.at(-1).at);
+  const feed={configured:()=>({alpaca:true,whales:true}),collect:async()=>({frames:[],status:'Waiting'}),
+    latestBid:async()=>({id:held.id,at:new Date(ts).toISOString(),time:new Date(ts).toISOString(),bid:2,ask:2.05})};
+  await mkdir(dir,{recursive:true});await writeFile(join(dir,id+'.json'),JSON.stringify(legacy));
+  const runner=paperRunner(root,async()=>[],{now:()=>ts,feed,subscribe:async()=>()=>{}});
+  try{
+    await runner.poll();
+    let archive=await runner.session(id);assert.equal(archive.engineVersion,2);assert.equal(archive.checkpoint.position.entry,3.21);
+    ts+=7000;await runner.quotePoll();
+    archive=await runner.session(id);assert.equal(archive.checkpoint.position,null);
+    assert.equal(archive.checkpoint.trades.at(-1).entry,3.21);assert.equal(archive.checkpoint.trades.at(-1).exit,2);
+  }finally{runner.stop();await rm(root,{recursive:true,force:true});}
+});
+
+test('OPRA stream authenticates, subscribes to one contract and filters stale updates',async()=>{
+  let socket;
+  class MockSocket extends EventEmitter {
+    constructor(url,opts){super();socket=this;this.sent=[];assert.match(url,/opra$/);assert.equal(opts.headers['Content-Type'],'application/msgpack');}
+    send(data){this.sent.push(data);}
+    terminate(){}
+  }
+  const now=Date.parse(tape.frames[0].at),id=tape.frames[0].quotes[0].id,updates=[];
+  const modules=[{default:MockSocket},{encode:x=>x,decode:x=>x}];
+  const close=await connectQuotes(id,e=>updates.push(e),()=>{}, {modules,env:{APCA_API_KEY_ID:'test',APCA_API_SECRET_KEY:'test'},now:()=>now});
+  socket.emit('open');socket.emit('message',[{T:'success',msg:'authenticated'}]);
+  assert.deepEqual(socket.sent.map(m=>m.action),['auth','subscribe']);
+  assert.deepEqual(socket.sent[1].quotes,[id]);
+  for(const age of [100,2*MINUTE]) socket.emit('message',[{T:'q',S:id,bp:1,ap:1.05,t:new Date(now-age)}]);
+  assert.equal(updates.length,1);close();
+});

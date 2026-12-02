@@ -1,0 +1,214 @@
+import {simulate,rulesFor,marketTime,walkForward,sessionScore} from './paper-engine.js';
+import {sampleTape} from './paper-sample.js';
+const $ = id=>document.getElementById(id);
+const usd = n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
+const num = n=>n == null ? 'Unavailable' : n.toLocaleString('en-US',{maximumFractionDigits:2});
+const percent = n=>n == null ? '—' : (n*100).toFixed(1)+'%';
+const et = t=>new Intl.DateTimeFormat('en-US',{hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/New_York'}).format(new Date(t));
+const make = (tag,value)=>{const e=document.createElement(tag); e.textContent=value; return e;};
+const opt = (label,value)=>new Option(label,value);
+const sample = sampleTape();
+let tape, result, baseline, segment, walkRows, openingModel, view='trades', live=false, imported, archiveId='', revision='', pollBusy=false, modeVersion=0;
+let selectedTape=sample;
+let recordedRows=[], replayRows=null;
+const sampleRules = ()=>rulesFor({balance:+$('balance').value,dailyLoss:+$('daily-loss').value,stop:+$('stop').value,target:+$('target').value,fee:+$('fee').value});
+const say = msg=>{$('message').textContent=msg;};
+function tone(node,n) {node.className=n>0?'positive':n<0?'negative':'';}
+function display(data,rules,seed={},keep=false) {
+  const previousDay=keep?$('day').value:null;
+  const compatible=!data.rules || Object.keys(rules).every(k=>rules[k]===rulesFor(data.rules)[k]);
+  const initial=compatible ? seed : {};
+  const current=simulate(data,rules,initial,true,true,{continueRecorded:keep}), fixed=simulate(data,rules,{},false);
+  tape=data; result=current; baseline=fixed;
+  openingModel=initial;walkRows=null;replayRows=null;
+  const m=result.summary;
+  $('results').hidden=false; $('source').textContent=data.source;
+  $('scope').textContent=data.frames.length+' candles · '+result.days.length+' sessions';
+  $('net').textContent=usd(m.net); tone($('net'),m.net);
+  $('wins').textContent=percent(m.winRate); $('count').textContent=String(m.count); $('dd').textContent=usd(m.drawdown);
+  $('symbol-title').replaceChildren(document.createTextNode(data.symbol+' '),make('small','/ 1 min'));
+  $('day').replaceChildren(...result.days.map(d=>opt(d.day,d.day)));
+  $('day').value=result.days.some(d=>d.day===previousDay) ? previousDay : result.days.at(-1).day;
+  setDay(); journal();
+}
+function setDay() {
+  if (!result) return;
+  segment=[];
+  const day=$('day').value;
+  tape.frames.forEach((f,i)=>{if(marketTime(Date.parse(f.bar.time)).day===day)segment.push(i);});
+  $('cursor').max=String(segment.length-1); $('cursor').value=$('cursor').max; inspect();
+}
+function inspect() {
+  if(!result || !segment?.length) return;
+  const end=+$('cursor').value,index=segment[end],point=result.points[index],bar=tape.frames[index].bar;
+  $('clock').textContent=et(point.observedAt)+' ET'; $('signal').textContent=point.label;
+  $('why').textContent=point.why;
+  const facts=[['Candle close',usd(bar.close)],['RSI 14',num(point.rsi)],[point.anchor,point.vwap==null?'Unavailable':usd(point.vwap)],['Dark-pool level',point.pool==null?'Unavailable':usd(point.pool)],['Net GEX',point.gex==null?'Unavailable':Intl.NumberFormat('en',{notation:'compact'}).format(point.gex)],['Opening review',point.opening],['Data recovery',point.recovery||'None']];
+  $('evidence').replaceChildren(...facts.flatMap(([k,v])=>[make('dt',k),make('dd',v)]));
+  draw(end);
+}
+function draw(end) {
+  const el=$('chart'), width=el.clientWidth,height=el.clientHeight;
+  if (!width || !height) return;
+  const dpr=window.devicePixelRatio||1; el.width=width*dpr; el.height=height*dpr;
+  const g=el.getContext('2d');g.scale(dpr,dpr);
+  const left=3,right=width-54,top=10,bottom=height-23;
+  const windowSize=Math.max(24,Math.min(95,Math.floor((right-left)/6)));
+  const chosen=segment.slice(Math.max(0,end-windowSize+1),end+1);
+  const bars=chosen.map(i=>tape.frames[i].bar),points=chosen.map(i=>result.points[i]);
+  const values=points.flatMap((p,j)=>[bars[j].high,bars[j].low,...(p.vwap!=null?[p.vwap]:[])]);
+  const spread=Math.max(0.05,Math.max(...values)-Math.min(...values)),min=Math.min(...values)-spread*0.12,max=Math.max(...values)+spread*0.12;
+  const y=v=>top+(max-v)/(max-min)*(bottom-top),step=(right-left)/chosen.length,x=j=>left+(j+0.5)*step;
+  const line=(ax,ay,bx,by,color)=>{g.strokeStyle=color;g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke();};
+  g.font='11px system-ui';g.fillStyle='#a3b4b5';
+  for(let i=0;i<5;i++){const value=min+(max-min)*i/4;line(left,y(value),right,y(value),'#2d383e');g.fillText(value.toFixed(2),right+5,y(value)+4);}
+  bars.forEach((b,j)=>{const color=b.close>=b.open?'#74d2ad':'#f29c98';g.fillStyle=color;line(x(j),y(b.high),x(j),y(b.low),color);
+    const bw=Math.max(2,step*0.64);g.fillRect(x(j)-bw/2,Math.min(y(b.open),y(b.close)),bw,Math.max(1,Math.abs(y(b.open)-y(b.close))));});
+  g.lineWidth=1.6;for(let j=1;j<points.length;j++){if(points[j-1].vwap!=null && points[j].vwap!=null)line(x(j-1),y(points[j-1].vwap),x(j),y(points[j].vwap),'#f4c677');}g.lineWidth=1;
+  points.forEach((p,j)=>{const entry=p.label==='Paper entry';if(!entry && !['Stop loss','Take profit','Session exit','Trend exit'].includes(p.label))return;
+    g.fillStyle=entry?'#c0ec80':'#f3c7e1';const py=entry?y(bars[j].low)+5:y(bars[j].high)-5;
+    g.beginPath();if(entry){g.moveTo(x(j),py-3);g.lineTo(x(j)+4,py);g.lineTo(x(j),py+3);g.lineTo(x(j)-4,py);g.closePath();}else g.arc(x(j),py,3,0,2*Math.PI);g.fill();});
+  g.fillStyle='#a3b4b5';const ticks=[0,Math.floor((bars.length-1)/2),bars.length-1];
+  for(const j of new Set(ticks)){g.textAlign=j===0?'left':j===bars.length-1?'right':'center';g.fillText(et(bars[j].time),x(j),height-3);}
+}
+function columns(labels){const row=make('tr','');row.append(...labels.map(s=>make('th',s)));$('columns').replaceChildren(row);}
+function cells(values){const tr=make('tr','');for(const value of values){const td=make('td','');td.append(value instanceof Node?value:document.createTextNode(String(value)));tr.append(td);}return tr;}
+function currentScore() {
+  if(live) return recordedRows;
+  if(replayRows) return replayRows;
+  let seed=openingModel, history=tape.openingSeed??{}, capital=result.rules.balance;
+  replayRows=[];
+  const sessions=new Map();
+  for(const f of tape.frames) {
+    const day=marketTime(Date.parse(f.at)).day;
+    if(!sessions.has(day)) sessions.set(day,[]);
+    sessions.get(day).push(f);
+  }
+  for(const [day,frames] of sessions) {
+    const slice={...tape,frames,openingSeed:history,quoteEvents:(tape.quoteEvents??[]).filter(e=>marketTime(Date.parse(e.at)).day===day)};
+    replayRows.push(...sessionScore(slice,result.rules,seed,{initialCapital:capital}));
+    const trained=simulate(slice,result.rules,seed,true,true,{initialCapital:capital});
+    seed=trained.model;history=trained.openingHistory;capital=trained.account.cash;
+  }
+  return replayRows;
+}
+function showAccount() {
+  if(!result)return;
+  const a=result.account,p=result.position;
+  const text=['Paper equity '+usd(a.equity),'Cash '+usd(a.cash),'Day P&L '+usd(a.dailyPnl),
+    a.locked?'Daily loss lock active':'Daily loss limit '+usd(result.rules.dailyLoss)];
+  if(p){
+    const last=tape.quoteEvents?.at(-1)?.at;
+    const clock=live&&marketTime(Date.now()).day===result.days.at(-1).day?Date.now():
+      Math.max(Date.parse(tape.frames.at(-1).at),last?Date.parse(last):0);
+    text.push('Last bid '+usd(p.lastBid)+' at '+et(p.lastBidTime)+' ET, '+Math.max(0,Math.floor((clock-Date.parse(p.lastBidTime))/1000))+' seconds old');
+  }
+  $('account-status').textContent=text.join(' · ');
+}
+function journal(){
+  if(!result)return;
+  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===view));
+  const rows=[];
+  $('score-controls').hidden=view!=='scorecard';
+  showAccount();
+  if(view==='trades'){
+    columns(['Exit time, ET','Contract','Setup','Entry ask','Exit bid','Exit reason','Net P&L']);
+    $('detail').textContent='One contract per fill. P&L includes the bid/ask spread and '+usd(result.rules.fee)+' per side.';
+    for(const t of [...result.trades].reverse()){
+      const day=marketTime(Date.parse(t.exitTime)).day;
+      const jump=make('button',day.slice(5)+' · '+et(t.exitTime));
+      jump.onclick=()=>{ $('day').value=day;setDay();const j=segment.findLastIndex(i=>Date.parse(tape.frames[i].at)<=Date.parse(t.exitSeenAt));if(j>=0){$('cursor').value=j;inspect();$('chart').scrollIntoView({block:'center'});}};
+      const pnl=make('span',usd(t.pnl));tone(pnl,t.pnl);rows.push(cells([jump,t.id,t.strategy,usd(t.entry),usd(t.exit),t.reason,pnl]));
+    }
+  }else if(view==='cancelled'){
+    columns(['Cancelled at ET','Contract','Setup','Reason']);
+    $('detail').textContent='Each rejected fill retains its original decision and the reason it was cancelled.';
+    for(const c of [...result.cancellations].reverse()) rows.push(cells([et(c.time),c.id,c.strategy,c.reason]));
+  }else if(view==='scorecard'){
+    columns(['Date','Symbol','Policy','Group','Trades','Net P&L','Average trade','Drawdown','Open','Unpriced']);
+    $('detail').textContent=(live?'Recorded forward sessions. ':tape.source+'. ')+
+      'Both policies start with frozen opening weights and use identical minute quotes. Session drawdown uses available bids. Group drawdown uses closed trades.';
+    for(const r of currentScore().filter(r=>r.dimension===$('score-group').value && ($('score-symbol').value==='All'||r.symbol===$('score-symbol').value))){
+      rows.push(cells([r.day,r.symbol,r.policy,r.value,r.count,usd(r.net),r.expectancy==null?'—':usd(r.expectancy),usd(r.drawdown),r.open??'—',r.unpriced??'—']));
+    }
+  }else if(view==='opening'){
+    columns(['Session','09:35 thesis','Prior aligned days','10:00 review','Strategy','Chosen P&L','Keep original P&L','Evidence','Gap recovery ET']);
+    $('detail').textContent='Both comparisons freeze learning at the open. Invalidation requires checking direction, VWAP and efficiency at 10:00 ET.';
+    walkRows??=walkForward(tape,result.rules,openingModel);
+    for(const row of walkRows) {
+      const d=row.opening,t=d.thesis,v=d.decision;
+      const evidence=v?'Close '+usd(v.close)+' · VWAP '+usd(v.vwap)+' · efficiency '+num(v.efficiency):'Opening evidence incomplete';
+      rows.push(cells([d.day,t?t.direction+' / '+t.style:'Pending',t?t.priorAligned+' of '+t.priorDays:'—',d.opening,d.style,
+        usd(row.frozen.net),usd(row.keepOpening.net),evidence+'. '+d.review,(d.gaps??[]).map(g=>et(g.detected)+' → '+(g.resumed?et(g.resumed):'pending')).join(', ')||'Complete']));
+    }
+  }else if(view==='holdout'){
+    columns(['Test session','Prior closed trades','Frozen trades','Frozen win rate','Frozen net P&L','Fixed net P&L']);
+    $('detail').textContent='Each session is tested with the weights it had at the open. That day’s results become available for the next session. Net P&L covers closed trades.';
+    walkRows??=walkForward(tape,result.rules,openingModel);
+    for(const row of walkRows)rows.push(cells([row.day,row.prior,row.trained?row.frozen.count:'Warm-up',row.trained?percent(row.frozen.winRate):'—',row.trained?usd(row.frozen.net):'—',row.trained?usd(row.fixed.net):'—']));
+  }else{
+    columns(['Setup and GEX regime','Closed examples','Next threshold adjustment']);
+    $('detail').textContent='Adaptive rules earned '+usd(result.summary.net)+' across '+result.summary.count+' closed trades. Fixed rules earned '+usd(baseline.summary.net)+' across '+baseline.summary.count+' on the same tape. Negative adjustments make the next entry easier.';
+    for(const [key,s] of Object.entries(result.model)){const adjust=-Math.max(-0.12,Math.min(0.12,s.reward/(s.count+5)));rows.push(cells([key,s.count,(adjust*100).toFixed(1)+' points']));}
+  }
+  if(!rows.length){const empty={trades:'No paper positions have closed.',cancelled:'No cancelled entries.',scorecard:'No sessions match these filters.'};const tr=cells([empty[view]??'No closed examples yet.']);tr.firstChild.colSpan=7;rows.push(tr);}
+  $('rows').replaceChildren(...rows);
+  const pos=result.position;const open=pos?'Open at last observation: '+pos.id+' · Entry '+usd(pos.entry)+' · Stop bid '+usd(pos.stopBid)+' · Target bid '+usd(pos.targetBid)+'.':'';
+  $('open-position').textContent=[open,result.unresolved.length?result.unresolved.length+' earlier positions lack a closing quote and are excluded from realized P&L.':''].filter(Boolean).join(' ');
+}
+function download(value,name){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('export').onclick=()=>download({symbol:tape.symbol,source:tape.source,rules:result.rules,summary:result.summary,fixed:baseline.summary,walkForward:walkRows??walkForward(tape,result.rules,openingModel),days:result.days,trades:result.trades,model:result.model,open:result.position,unresolved:result.unresolved,cancellations:result.cancellations,account:result.account,openingHistory:result.openingHistory},'paper-results.json');
+$('score-symbol').onchange=journal;$('score-group').onchange=journal;
+$('export-score').onclick=()=>download({source:live?'Recorded forward sessions':tape.source,rows:currentScore()},'paper-scorecard.json');
+$('export-tape').onclick=()=>download(tape,'paper-tape.json');
+$('cursor').oninput=inspect;$('day').onchange=setDay;
+new ResizeObserver(()=>{if(!$('results').hidden && result)draw(+$('cursor').value);}).observe($('chart'));
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;journal();if(live && view==='scorecard')void liveData();};
+function replay(){try{display(selectedTape,sampleRules(),selectedTape.seed??{});say('');}catch(e){say(e.message);}}
+$('run').onclick=replay;
+$('dataset').onchange=()=>{if($('dataset').value==='file'){ $('dataset').value=selectedTape===sample?'sample':'imported';$('file').click();}
+  else{selectedTape=$('dataset').value==='sample'?sample:imported;replay();}};
+$('file').onchange=async()=>{try{const file=$('file').files[0];if(!file)return;if(file.size>32*1024*1024)throw new Error('Choose a tape smaller than 32 MB.');
+  const data=JSON.parse(await file.text()),rules=data.rules?rulesFor(data.rules):sampleRules();
+  display(data,rules,data.seed??{});imported=data;selectedTape=data;
+  $('stop').value=rules.stop;$('target').value=rules.target;$('fee').value=rules.fee;$('balance').value=rules.balance;$('daily-loss').value=rules.dailyLoss;
+  let o=$('dataset').querySelector('option[value=imported]');if(!o){o=opt('','imported');$('dataset').add(o,1);}o.textContent=file.name;$('dataset').value='imported';say('');
+}catch(e){say('Import failed. '+e.message);}finally{$('file').value='';}};
+async function request(path,body){const res=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const data=await res.json();if(!res.ok)throw new Error(data.error);return data;}
+async function liveData(sync=false){
+  if(!live||pollBusy)return;pollBusy=true;const version=modeVersion;
+  try{
+    const s=await request('/api/paper');if(version!==modeVersion)return;
+    $('feed-state').textContent='Alpaca '+(s.feeds.alpaca?'configured':'needs credentials')+' · Unusual Whales '+(s.feeds.whales?'configured':'needs credentials')+' · '+s.status+(s.lastCheck?' · Last check '+et(s.lastCheck)+' ET':'')+' · '+s.quoteStatus;
+    $('start').disabled=s.config.enabled || !s.feeds.alpaca || !s.feeds.whales;$('pause').disabled=!s.config.enabled;
+    if(sync || s.config.enabled){$('live-symbol').value=s.config.symbol;$('live-stop').value=s.config.rules.stop;$('live-target').value=s.config.rules.target;$('live-fee').value=s.config.rules.fee;$('live-balance').value=s.config.rules.balance;$('live-daily-loss').value=s.config.rules.dailyLoss;}
+    const preferred=archiveId || s.sessions.find(id=>id.startsWith(s.config.symbol+'-')) || s.sessions[0];
+    $('archives').replaceChildren(...(s.sessions.length?s.sessions.map(id=>opt(id,id)):[opt('No captured sessions','')]));
+    if(!preferred){$('results').hidden=true;$('feed-state').textContent+=' · No recorded sessions yet.';return;}
+    $('archives').value=preferred;
+    const data=await request('/api/paper/session?id='+encodeURIComponent(preferred));if(version!==modeVersion)return;
+    if(view==='scorecard') {
+      const card=await request('/api/paper/scorecard');if(version!==modeVersion)return;
+      recordedRows=card.rows;
+    }
+    const key=preferred+' '+(data.revision??data.frames.at(-1).at);
+    if(revision!==key){display(data,data.rules,data.seed,true);revision=key;}else if(view==='scorecard')journal();else showAccount();
+  }catch(e){if(version!==modeVersion)return;$('feed-state').textContent=e.message;$('results').hidden=true;revision='';$('start').disabled=true;$('pause').disabled=true;}
+  finally{pollBusy=false;}
+}
+async function control(enabled){
+  try{const rules=enabled?rulesFor({balance:+$('live-balance').value,dailyLoss:+$('live-daily-loss').value,stop:+$('live-stop').value,target:+$('live-target').value,fee:+$('live-fee').value}):undefined;
+    await request('/api/paper/control',{enabled,symbol:$('live-symbol').value,rules});say(enabled?'Forward paper worker started.':'New entries paused. Exit monitoring continues.');archiveId='';await liveData(true);
+  }catch(e){say(e.message);}
+}
+$('archives').onchange=()=>{archiveId=$('archives').value;revision='';void liveData();};$('start').onclick=()=>control(true);$('pause').onclick=()=>control(false);
+function switchMode(forward){
+  live=forward;modeVersion++;revision='';say('');$('replay-mode').setAttribute('aria-pressed',String(!live));$('forward-mode').setAttribute('aria-pressed',String(live));
+  $('replay-controls').hidden=live;$('live-controls').hidden=!live;
+  if(live){$('results').hidden=true;void liveData(true);}else replay();
+}
+$('replay-mode').onclick=()=>switchMode(false);$('forward-mode').onclick=()=>switchMode(true);
+setInterval(()=>{if(live && !document.hidden)void liveData();},15000);replay();

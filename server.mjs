@@ -1,4 +1,5 @@
 import {workspaceAccess} from './access.mjs';
+import {paperRunner} from './paper-runner.mjs';
 import http from 'node:http';
 import {readFile,mkdir,writeFile,readdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
@@ -14,6 +15,8 @@ const types={html:'text/html',js:'text/javascript',css:'text/css'};
 files['/analyst-ui.js']='analyst-ui.js';
 files['/learning-ui.js']='learning-ui.js';
 files['/demo-ui.js']='demo-ui.js';
+files['/agent-lab']='paper-lab.html';
+for (const asset of ['paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
 export function createServer(dataDir=new URL('./data/gex/',import.meta.url)){
  async function history(){
   await mkdir(dataDir,{recursive:true});
@@ -23,13 +26,19 @@ export function createServer(dataDir=new URL('./data/gex/',import.meta.url)){
  }
  const access=workspaceAccess(fileURLToPath(dataDir));
  const analyst=photoRoutes(fileURLToPath(dataDir),history);
- return http.createServer(async(req,res)=>{
+ const paper=paperRunner(fileURLToPath(dataDir),history);
+ const server=http.createServer(async(req,res)=>{
   const json=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));};
   if(!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host||''))return json(403,{error:'Local access only.'});
   if(req.headers.origin&&req.headers.origin!=='http://'+req.headers.host)return json(403,{error:'Cross-origin requests are not allowed.'});
   const url=new URL(req.url,'http://localhost');
   try{
    if(await access.route(req,res,url,json))return;
+   if(url.pathname==='/api/paper'||url.pathname.startsWith('/api/paper/')){
+    const user=await access.current(req);
+    if(user?.role!=='admin')return json(user?403:401,{error:'Administrator sign-in required for forward paper trading.'});
+    return await paper.route(req,url,json);
+   }
    if(url.pathname.startsWith('/api/gex')||url.pathname.startsWith('/api/analyst')){const user=await access.current(req);if(user?.role!=='admin')return json(user?403:401,{error:'Administrator sign-in required.'});}
    if(url.pathname==='/api/admin/reports'){const user=await access.current(req);if(user?.role!=='admin')return json(user?403:401,{error:'Administrator sign-in required.'});if(req.method!=='GET')return json(405,{error:'GET required.'});return json(200,{reports:await readReports(fileURLToPath(dataDir))});}
    if(await analyst(req,url,json))return;
@@ -59,6 +68,9 @@ export function createServer(dataDir=new URL('./data/gex/',import.meta.url)){
    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(body);
   }catch{json(500,{error:'Unable to read or save local data. Check the server and try again.'});}
  });
+ server.on('listening',()=>paper.start());
+ server.on('close',()=>paper.stop());
+ return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))createServer().listen(5173,'127.0.0.1',()=>console.log('Hand to Hand Trading: http://127.0.0.1:5173'));
 
