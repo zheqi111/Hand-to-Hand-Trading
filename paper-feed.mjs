@@ -37,7 +37,14 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     if (!response.ok) throw new Error(provider+' returned HTTP '+response.status+'. Check access and data entitlements.');
     return response.json();
   }
-  async function collect(symbol, lastBar, held, history) {
+  async function latestBid(id) {
+    const data = await read(ALPACA,'/v1beta1/options/quotes/latest',{symbols:id,feed:'opra'},'Alpaca');
+    const q = data.quotes?.[id];
+    const at = now();
+    return q && q.bp > 0 && q.ap >= q.bp && Date.parse(q.t)<=at && at-Date.parse(q.t)<MINUTE ?
+      {id,time:q.t,bid:q.bp,ask:q.ap,at:iso(at)} : null;
+  }
+  async function collect(symbol, lastBar, held, history, missingFrom) {
     const t = now(), {day,minute} = marketTime(t);
     if (minute < 571 || minute >= 960) return {status:'Outside regular session',frames:[]};
     if (calendar?.day !== day) {
@@ -48,9 +55,10 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     if (!calendar.session || minute >= asMinute(calendar.session.close)) return {status:'Market closed',frames:[]};
     const end = asMinute(calendar.session.close);
     const openMs = Math.floor(t/MINUTE)*MINUTE - (minute-asMinute(calendar.session.open))*MINUTE;
-    const start = Math.max(openMs,lastBar ? Date.parse(lastBar)+MINUTE : 0);
+    const nextBar = lastBar ? Date.parse(lastBar)+MINUTE : openMs;
+    const start = Math.max(openMs, Math.min(nextBar,missingFrom ?? nextBar));
     const lastCompleted = Math.floor(t/MINUTE)*MINUTE - MINUTE;
-    if (lastCompleted < start) return {status:'Awaiting next completed candle',frames:[]};
+    if (lastCompleted < nextBar) return {status:'Awaiting next completed candle',frames:[]};
     const stock = await read(ALPACA,'/v2/stocks/bars',{symbols:symbol,timeframe:'1Min',start:iso(start),end:iso(lastCompleted),feed:'sip',limit:1000},'Alpaca');
     const bars = stock.bars?.[symbol] ?? [];
     if (!bars.length || Date.parse(bars.at(-1).t) !== lastCompleted) return {status:'Waiting for the latest SIP candle',frames:[]};
@@ -80,12 +88,15 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
       if (snapshot) gex = {time:snapshot.asOf,net:analyzeSnapshot(snapshot,null,observed).total,source:snapshot.source};
     }
     const pool = poolLevel(prints?.data ?? [],symbol,observed);
-    const frames = bars.map(b=>({
-      at:iso(Date.parse(b.t)+MINUTE),closeMinute:end,bar:{time:b.t,open:b.o,high:b.h,low:b.l,close:b.c,volume:b.v,vwap:b.vw},quotes:[]
+    const candle = b=>({time:b.t,open:b.o,high:b.h,low:b.l,close:b.c,volume:b.v,vwap:b.vw});
+    const repairs = bars.filter(b=>Date.parse(b.t)<nextBar).map(candle);
+    const frames = bars.filter(b=>Date.parse(b.t)>=nextBar).map(b=>({
+      at:iso(Date.parse(b.t)+MINUTE),closeMinute:end,bar:candle(b),quotes:[]
     }));
+    if (repairs.length) frames.at(-1).repairs = repairs;
     // A late start can warm indicators. Only the most recent candle has contemporaneous cross-feed observations.
     Object.assign(frames.at(-1),{at:iso(observed),pool,gex,quotes});
     return {frames,status:warnings.length ? [...new Set(warnings)].join(' ') : (!gex || !pool || !quotes.length ? 'Collecting candles. Confirmation data is incomplete.' : 'Collecting current market data')};
   }
-  return {collect,configured:()=>feedConfig(env)};
+  return {collect,latestBid,configured:()=>feedConfig(env)};
 }

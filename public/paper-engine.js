@@ -14,14 +14,17 @@ const stamp = t => typeof t === 'string' && /(?:Z|[+-]\d\d:\d\d)$/.test(t) ? Dat
 const fresh = (time, now, maxAge) => now >= stamp(time) && now - stamp(time) < maxAge * MINUTE;
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 const mean = a => a.reduce((sum, v) => sum + v, 0) / a.length;
-export const defaultRules = {stop: 15, target: 25, fee: 0.65};
+export const defaultRules = {stop: 15, target: 25, fee: 0.65, balance: 10000, dailyLoss: 300};
 export function rulesFor(input = {}) {
   const rules = {...defaultRules, ...input};
   if (![15, 20].includes(rules.stop) || !validPrice(rules.target) || rules.target > 200 ||
       !Number.isFinite(rules.fee) || rules.fee < 0 || rules.fee > 10) {
     throw new Error('Choose a 15% or 20% stop, a profit target up to 200%, and a fee from $0 to $10.');
   }
-  return {stop: rules.stop, target: rules.target, fee: rules.fee};
+  if (!validPrice(rules.balance) || !validPrice(rules.dailyLoss) || rules.dailyLoss > rules.balance) {
+    throw new Error('Enter a positive paper balance and a daily loss limit within that balance.');
+  }
+  return {stop:rules.stop, target:rules.target, fee:rules.fee, balance:rules.balance, dailyLoss:rules.dailyLoss};
 }
 export function contractInfo(id, symbol, day) {
   const m = /^([A-Z]{1,6})(\d{6})([CP])(\d{8})$/.exec(id);
@@ -60,12 +63,40 @@ export function validateTape(tape) {
           stamp(q.time) > at || !Number.isFinite(q.bid) || q.bid < 0 || !validPrice(q.ask) || q.bid > q.ask) fail('invalid, duplicate or future option quote.');
       ids.add(q.id);
     }
+    if (f.repairs != null) {
+      if (!Array.isArray(f.repairs) || f.repairs.length > 390) fail('invalid candle repairs.');
+      for (const repair of f.repairs) {
+        const rt = stamp(repair.time);
+        if (!Number.isFinite(rt) || rt % MINUTE || rt >= t || marketTime(rt).day !== day ||
+            marketTime(rt).minute < 570 || ![repair.open,repair.high,repair.low,repair.close].every(validPrice) ||
+            repair.low > Math.min(repair.open,repair.close) || repair.high < Math.max(repair.open,repair.close) ||
+            !Number.isFinite(repair.volume) || repair.volume < 0 || (repair.vwap != null && !validPrice(repair.vwap))) fail('invalid repaired candle.');
+      }
+    }
+    if (f.entriesPaused != null && typeof f.entriesPaused !== 'boolean') fail('invalid pause state.');
+    if (f.cancelBefore != null && (!Number.isFinite(f.cancelBefore) || f.cancelBefore < 0)) fail('invalid pause timestamp.');
+    if (f.account && (!Number.isFinite(f.account.capital) || !Number.isFinite(f.account.dayNet) ||
+        typeof f.account.locked !== 'boolean')) fail('invalid account checkpoint.');
     lastBar = t; lastAt = at; lastDay = day; lastClose = end;
   }
 }
+function validateQuoteEvents(tape) {
+  const events = tape.quoteEvents ?? [];
+  if (!Array.isArray(events) || events.length > 200000) throw new Error('Invalid quote event archive.');
+  let previous = 0;
+  for (const e of events) {
+    const at = stamp(e.at), time = stamp(e.time);
+    if (!Number.isFinite(at) || !Number.isFinite(time) || at < previous || time > at ||
+        !contractInfo(e.id,tape.symbol,marketTime(at).day) || !validPrice(e.bid) || !validPrice(e.ask) || e.ask < e.bid) {
+      throw new Error('Invalid or unordered quote event.');
+    }
+    previous = at;
+  }
+  return events;
+}
 function newDay(day) {
   return {day, bars: [], sumPV: 0, volume: 0, gain: 0, loss: 0,
-    opening: 'Pending', bias: 0, style: 'Breakout', review: '', partial: false};
+    opening: 'Pending', bias: 0, style: 'Breakout', review: '', partial: false, gaps: [], recovery: '', missingFrom: null, known: new Map(), consecutive: 0};
 }
 function indicators(s, b) {
   const prev = s.bars.at(-1), n = s.bars.length;
@@ -84,28 +115,79 @@ function indicators(s, b) {
   return {vwap: s.volume ? s.sumPV / s.volume : null, rsi, efficiency: path ? Math.abs(move) / path : 0,
     side: Math.sign(move), range: mean(recent.map(x => x.high - x.low)), recent};
 }
-function checkOpen(s, minute, x) {
+function updateCandles(s, f, expected) {
+  const b = f.bar, time = stamp(b.time);
+  const gap = time !== expected;
+  if (gap) {
+    s.partial = true;
+    s.recovery = 'Waiting for backfill or a new continuous window.';
+    s.gaps.push({detected:f.at, from:new Date(expected).toISOString(), resumed:null});
+    s.missingFrom ??= expected;
+    s.consecutive = 0;
+    s.bars = []; s.sumPV = 0; s.volume = 0; s.gain = 0; s.loss = 0;
+  }
+  s.consecutive++;
+  let repaired = false;
+  for (const bar of f.repairs ?? []) {
+    const t = stamp(bar.time);
+    if (!s.known.has(t)) { s.known.set(t,bar); repaired = true; }
+  }
+  s.known.set(time,b);
+  if (repaired && s.missingFrom != null) {
+    let cursor = s.missingFrom;
+    while (cursor <= time && s.known.has(cursor)) cursor += MINUTE;
+    s.missingFrom = cursor <= time ? cursor : null;
+    if (s.missingFrom == null) {
+      s.bars = []; s.sumPV = 0; s.volume = 0; s.gain = 0; s.loss = 0;
+      for (const [t,bar] of [...s.known].sort((a,b)=>a[0]-b[0])) if (t < time) indicators(s,bar);
+      s.consecutive = s.bars.length + 1;
+      s.recovery = 'Session indicators rebuilt from recovered candles.';
+    }
+  }
+  const x = indicators(s,b);
+  const missingOpen = s.missingFrom != null && marketTime(s.missingFrom).minute < 600;
+  const usable = s.missingFrom == null || (!missingOpen && s.consecutive >= 15);
+  if (usable && s.gaps.some(g=>!g.resumed)) {
+    for (const g of s.gaps) if (!g.resumed) g.resumed = f.at;
+    if (s.missingFrom != null) s.recovery = 'Resumed after 15 consecutive candles using VWAP since the gap.';
+  }
+  return {x,usable,gap,anchor:s.missingFrom == null ? 'Session VWAP' : 'VWAP since gap'};
+}
+function checkOpen(s, minute, x, history, keepOpening) {
   if (minute < 575) return;
-  if (!s.initialSet) {
-    s.initialSet = true;
-    const first = s.bars.filter(b => marketTime(stamp(b.time)).minute < 575);
-    if (first.length === 5) s.bias = Math.sign(first.at(-1).close - first[0].open);
+  if (!s.thesis) {
+    const first = [...s.known.values()].filter(b=>marketTime(stamp(b.time)).minute < 575)
+      .sort((a,b)=>stamp(a.time)-stamp(b.time));
+    const onTime = minute === 575 && first.length === 5;
+    s.bias = onTime ? Math.sign(first[4].close-first[0].open) : 0;
+    const direction = s.bias > 0 ? 'Up' : s.bias < 0 ? 'Down' : 'Undetermined';
+    const past = history[direction] ?? {count:0,aligned:0};
+    if (past.count >= 5 && past.aligned / past.count < 0.4) s.style = 'Pullback';
+    s.thesis = {time:onTime ? s.observed : null, direction, style:s.style, priorDays:past.count,
+      priorAligned:past.aligned, open:onTime ? first[0].open : null, close:onTime ? first[4].close : null,
+      invalidation:'At 10:00 ET the opening move and price versus VWAP must agree with the initial direction, with efficiency at least 0.35.'};
   }
   if (minute < 600 || s.opening !== 'Pending') return;
-  const opening = s.bars.filter(b => marketTime(stamp(b.time)).minute < 600);
-  if (opening.length !== 30 || minute !== 600) {
-    s.opening = 'Incomplete'; s.style = 'Pullback';
-    s.review = 'Opening candles are missing. Require a confirmed pullback.'; return;
+  const opening = s.bars.filter(b=>marketTime(stamp(b.time)).minute < 600);
+  if (opening.length !== 30 || minute !== 600 || !s.thesis.time || x.vwap == null) {
+    s.opening = 'Incomplete'; s.style = keepOpening ? s.thesis.style : 'Pullback';
+    s.review = 'Opening evidence was incomplete. Wait for a confirmed continuation.'; return;
   }
-  const end = opening.at(-1).close;
-  const side = Math.sign(end - opening[0].open);
-  const aligned = s.bias && side === s.bias && side === Math.sign(end - x.vwap) && x.efficiency >= 0.35;
-  s.opening = aligned ? 'Aligned' : 'Switched';
-  s.style = aligned ? 'Breakout' : 'Pullback';
-  s.review = aligned ? 'Opening direction held through the 30-minute check.' :
-    'The opening thesis failed confirmation. Wait for a pullback and resumption in the prevailing trend.';
+  const end = opening.at(-1).close, side = Math.sign(end-opening[0].open);
+  const aligned = Boolean(s.bias && side === s.bias && side === Math.sign(end-x.vwap) && x.efficiency >= 0.35);
+  s.decision = {time:s.observed, close:end, vwap:x.vwap, efficiency:x.efficiency, aligned};
+  if (s.bias) {
+    const record = history[s.thesis.direction] ??= {count:0,aligned:0};
+    record.count++; if (aligned) record.aligned++;
+  }
+  s.opening = aligned ? 'Aligned' : x.efficiency < 0.32 || !side ? 'Stand aside' : 'Switched';
+  if (!keepOpening) s.style = aligned ? s.thesis.style : s.opening === 'Stand aside' ? 'Stand aside' : 'Pullback';
+  s.review = aligned ? 'The opening move held its direction and VWAP confirmation.' :
+    s.opening === 'Stand aside' ? 'Choppy opening. Stand aside for the rest of this session.' :
+    'The opening thesis failed. Require a pullback and resumption.';
 }
 function setup(s, f, x, model, adaptive) {
+  if (s.style === 'Stand aside') return {label:'Wait',why:'The opening review suspended entries for this session.'};
   const b = f.bar, at = stamp(f.at), side = x.side;
   const ready = x.rsi !== null && x.vwap !== null && side &&
     side * (b.close - x.vwap) > 0 && side * (x.rsi - 50) >= 3 && x.efficiency >= 0.32;
@@ -135,7 +217,7 @@ function entryQuote(f, symbol, day, side, at) {
     fresh(q.time,at,1) && (q.ask - q.bid) / q.ask <= 0.15)
     .sort((a,b) => Math.abs(contractInfo(a.id,symbol,day).strike - f.bar.close) - Math.abs(contractInfo(b.id,symbol,day).strike - f.bar.close) || a.id.localeCompare(b.id))[0];
 }
-export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn = true) {
+export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn = true, options = {}) {
   validateTape(tape);
   if (!seed || typeof seed !== 'object' || Array.isArray(seed) || Object.keys(seed).length > 12 ||
       Object.entries(seed).some(([key,s])=> !/^(Breakout|Pullback) \/ (call|put) \/ (positive|negative|flat)$/.test(key) ||
@@ -143,74 +225,150 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
     throw new Error('Invalid opening learning history.');
   }
   const rules = rulesFor(settings), model = structuredClone(seed);
-  const trades = [], days = [], points = [], unresolved = [];
-  let s, pending, position, previousTime = 0, cooldown = 0, net = 0, peak = 0, drawdown = 0;
+  const openingHistory = structuredClone(options.openingSeed ?? tape.openingSeed ?? {});
+  for (const [key,v] of Object.entries(openingHistory)) {
+    if (!['Up','Down'].includes(key) || !Number.isSafeInteger(v?.count) || !Number.isSafeInteger(v.aligned) ||
+        v.aligned < 0 || v.count < v.aligned) throw new Error('Invalid opening history.');
+  }
+  const legacy=options.continueRecorded ? tape.legacyCheckpoint : null;
+  const recordedLabels=new Map();
+  if(legacy) {
+    for(const t of legacy.trades) {
+      recordedLabels.set(t.entrySeenAt,'Paper entry');recordedLabels.set(t.exitSeenAt,t.reason);
+    }
+    if(legacy.position) recordedLabels.set(legacy.position.entrySeenAt,'Paper entry');
+  }
+  const events = validateQuoteEvents(tape);
+  const trades = [], days = [], points = [], unresolved = [], cancellations = [];
+  let s, pending, position, previousTime, cooldown = 0, net = 0, peak = 0, drawdown = 0, eventIndex = 0;
+  let external = {capital:rules.balance,dayNet:0,locked:false}, reserved = 0, dayStart = 0;
+  const initialCapital = options.initialCapital ?? rules.balance;
+  let equity = initialCapital, exposure = 0;
+  function markAccount() {
+    exposure = position ? (position.lastBid-position.entry)*100-2*rules.fee : 0;
+    equity = external.capital + net - reserved + exposure;
+    const localValue = net - reserved + exposure;
+    peak = Math.max(peak,localValue); drawdown = Math.max(drawdown,peak-localValue);
+    s.dailyPnl = external.dayNet + net-dayStart + exposure;
+    if (external.locked || s.dailyPnl <= -rules.dailyLoss) s.locked = true;
+  }
+  function observeQuote(q, observedAt, trendExit=false) {
+    if (!position || !q || q.id !== position.id || !fresh(q.time,stamp(observedAt),1) ||
+        q.bid <= 0 || stamp(q.time) <= stamp(position.entrySeenAt) ||
+        stamp(q.time) <= stamp(position.lastBidTime)) return null;
+    const at = stamp(observedAt);
+    position.lastBid = q.bid; position.lastBidTime = q.time;
+    markAccount();
+    let reason;
+    if (q.bid <= position.stopBid + 1e-9) reason = 'Stop loss';
+    else if (q.bid >= position.targetBid - 1e-9) reason = 'Take profit';
+    else if (s.locked) reason = 'Daily loss limit';
+    else if (marketTime(at).minute >= s.end-2) reason = 'Session exit';
+    else if (trendExit) reason = 'Trend exit';
+    if (!reason) return null;
+    const pnl = Math.round(((q.bid-position.entry)*100-2*rules.fee)*100)/100;
+    const trade = {...position,exit:q.bid,exitTime:q.time,exitSeenAt:observedAt,reason,pnl,returnPct:pnl/position.entry};
+    trades.push(trade); net += pnl;
+    if (learn) {
+      const stats = model[position.key] ??= {count:0,reward:0};
+      stats.count++; stats.reward += clamp(trade.returnPct/100,-0.5,0.5);
+    }
+    position = null; cooldown = at + 2*MINUTE; markAccount();
+    return reason;
+  }
+  function consumeEvents(before) {
+    while (eventIndex < events.length && stamp(events[eventIndex].at) <= before) {
+      const e = events[eventIndex++];
+      if (s && marketTime(stamp(e.at)).day === s.day && marketTime(stamp(e.at)).minute < s.end) observeQuote(e,e.at);
+    }
+  }
   for (const f of tape.frames) {
-    const at = stamp(f.at), barTime = stamp(f.bar.time), clock = marketTime(barTime), minute = clock.minute + 1;
-    const end = f.closeMinute ?? 960;
+    const at = stamp(f.at), barTime = stamp(f.bar.time), clock = marketTime(barTime), minute = clock.minute+1;
+    consumeEvents(at);
     if (!s || clock.day !== s.day) {
-      if (position) unresolved.push({...position,why:'Session ended without a fresh closing bid.'});
-      s = newDay(clock.day); days.push(s); position = null; pending = null; cooldown = 0;
-    }
-    if (previousTime && barTime - previousTime !== MINUTE && s.bars.length) {
-      pending = null; s.partial = true;
-    }
-    if (!s.bars.length && clock.minute !== 570) s.partial = true;
-    previousTime = barTime;
-    const x = indicators(s,f.bar);
-    checkOpen(s,minute,x);
-    const quoteFor = id => f.quotes.find(q=>q.id === id && q.bid > 0 && fresh(q.time,at,1));
-    const barFresh = at - (barTime + MINUTE) < MINUTE && marketTime(at).minute < end;
-    const contiguous = x.recent.length === 12 && barTime - stamp(x.recent[0].time) === 11*MINUTE;
-    let signal = setup(s,f,x,model,adaptive);
-    if (s.partial || !contiguous || !barFresh || !f.bar.volume || minute >= end - 5) {
-      signal = {label:'Wait',why:s.partial ? 'Incomplete session candles. New entries are paused.' : 'Waiting for current continuous candles in the entry window.'};
-    }
-    if (position) {
-      const q = quoteFor(position.id);
-      const ret = q ? (q.bid - position.entry) / position.entry : null;
-      let exit;
-      if (ret !== null && ret <= -rules.stop/100 + 1e-10) exit = 'Stop loss';
-      else if (ret !== null && ret >= rules.target/100 - 1e-10) exit = 'Take profit';
-      else if (minute >= end - 2) exit = 'Session exit';
-      else if (x.vwap != null && position.side * (f.bar.close - x.vwap) < 0 && position.side * (x.rsi - 50) < -3) exit = 'Trend exit';
-      signal = {label:'Holding',why:q ? 'Monitoring the contract bid and the underlying trend.' : 'Awaiting a current quote for the held contract.'};
-      if (exit && q && stamp(q.time) > stamp(position.entrySeenAt)) {
-        const pnl = Math.round(((q.bid-position.entry)*100 - 2*rules.fee)*100)/100;
-        const trade = {...position,exit:q.bid,exitTime:q.time,exitSeenAt:f.at,reason:exit,pnl,returnPct:100*pnl/(position.entry*100)};
-        trades.push(trade); net += pnl;
-        if (learn) {
-          const stats = model[position.key] ??= {count:0,reward:0};
-          stats.count++; stats.reward += clamp(trade.returnPct/100,-0.5,0.5);
-        }
-        signal = {label:exit,why:exit + ' at the observed bid.'};
-        position = null; cooldown = at + 2*MINUTE;
+      if (position) {
+        unresolved.push({...position,why:'No closing bid. Premium remains reserved.'});
+        reserved += position.entry*100 + rules.fee;
       }
+      s = newDay(clock.day); days.push(s); s.locked = false; dayStart = net;
+      position = null; pending = null; cooldown = 0;
+      previousTime = barTime - (clock.minute-570+1)*MINUTE;
+      external = {capital:initialCapital,dayNet:0,locked:false};
+    }
+    if (f.account && options.useAccount !== false) external = f.account;
+    s.observed = f.at; s.end = f.closeMinute ?? 960;
+    const {x,usable,gap,anchor} = updateCandles(s,f,previousTime+MINUTE);
+    previousTime = barTime;
+    checkOpen(s,minute,x,openingHistory,options.keepOpening);
+    if (legacy?.position && at>=stamp(legacy.position.entrySeenAt) && at<=stamp(legacy.through)) {
+      const q=f.quotes.find(q=>q.id===legacy.position.id && q.bid>0 && fresh(q.time,at,1));
+      if(q)s.lastLegacyQuote=q;
+    }
+    markAccount();
+    let signal = setup(s,f,x,model,adaptive);
+    const barFresh = at-(barTime+MINUTE) < MINUTE && marketTime(at).minute < s.end;
+    if (!usable || !barFresh || !f.bar.volume || minute >= s.end-5) {
+      signal = {label:'Wait',why:!usable ? 'Recovering missing candles before new entries.' : 'Outside the current candle entry window.'};
+    }
+    if (f.entriesPaused || s.locked) signal = {label:'Wait',why:s.locked ? 'Daily loss limit reached. New entries are locked.' : 'New entries are paused.'};
+    if (legacy && at<=stamp(legacy.through)) {
+      signal={label:recordedLabels.get(f.at)??'Archived',why:'Execution recorded by the previous engine.'};
+      if (at===stamp(legacy.through)) {
+        Object.assign(model,structuredClone(legacy.model));
+        trades.push(...structuredClone(legacy.trades));
+        net=legacy.summary.net; drawdown=legacy.summary.drawdown;
+        peak=Math.max(0,net);
+        pending=undefined;
+        if (legacy.position) {
+          position=structuredClone(legacy.position);
+          const last=s.lastLegacyQuote;
+          position.lastBid=last?.bid??position.entry;
+          position.lastBidTime=last?.time??position.entryTime;
+        }
+      }
+    } else if (position) {
+      const quote = f.quotes.find(q=>q.id === position.id);
+      const trendExit = x.vwap != null && x.rsi != null && position.side*(f.bar.close-x.vwap)<0 && position.side*(x.rsi-50)<-3;
+      const reason = observeQuote(quote,f.at,trendExit);
+      signal = {label:reason ?? 'Holding',why:reason ? reason+' at the observed bid.' : 'Tracking the held contract bid.'};
     } else if (pending) {
-      const q = quoteFor(pending.id);
-      const confirmed = barFresh && contiguous && !s.partial && minute < end - 5 &&
-        f.bar.volume > 0 && x.side === pending.side && x.side * (f.bar.close - x.vwap) > 0 &&
-        f.gex && fresh(f.gex.time,at,30) && f.pool && fresh(f.pool.time,at,5) &&
-        x.side * (f.bar.close-f.pool.level) >= 0 && (s.style !== 'Pullback' || pending.strategy === 'Pullback');
-      if (confirmed && q && (q.ask-q.bid)/q.ask <= 0.15 && stamp(q.time) > pending.decided && at - pending.decided < 2*MINUTE) {
-        position = {...pending, entry:q.ask, entryTime:q.time, entrySeenAt:f.at, stopBid:q.ask*(1-rules.stop/100), targetBid:q.ask*(1+rules.target/100)};
-        signal = {label:'Paper entry',why:'Filled one paper contract at the next observed ask.'};
-      } else signal = {label:'Potential',why:'The next quote or setup did not confirm. Entry cancelled.'};
+      const q = f.quotes.find(q=>q.id === pending.id);
+      let reject;
+      if (gap || f.cancelBefore >= pending.decided) reject = 'A candle gap or operator pause interrupted this decision.';
+      else if (signal.label !== 'Good setup') reject = signal.why;
+      else if (signal.key !== pending.key) reject = 'Strategy, direction or GEX regime changed before entry.';
+      else if (!q || !fresh(q.time,at,1) || q.bid <= 0 || (q.ask-q.bid)/q.ask>0.15 ||
+          stamp(q.time)<=pending.decided || at-pending.decided >= 2*MINUTE) reject = 'No eligible next quote for the selected contract.';
+      else if (equity < q.ask*100+rules.fee) reject = 'Paper buying power is below the entry cost.';
+      if (reject) {
+        cancellations.push({...pending,time:f.at,reason:reject});
+        signal = {label:'Potential',why:'Entry cancelled. '+reject};
+      } else {
+        position = {...pending,entry:q.ask,entryTime:q.time,entrySeenAt:f.at,threshold:signal.threshold,
+          score:signal.score,stopBid:q.ask*(1-rules.stop/100),targetBid:q.ask*(1+rules.target/100),lastBid:q.bid,lastBidTime:q.time};
+        signal = {label:'Paper entry',why:'Full setup reconfirmed at the next eligible ask.'};
+      }
       pending = null;
     } else if (signal.label === 'Good setup') {
       const q = entryQuote(f,tape.symbol,s.day,signal.side,at);
-      if (!q || at < cooldown) signal = {label:'Potential',why:q ? 'Post-exit cooldown.' : 'Waiting for a fresh, liquid option quote.'};
-      else pending = {id:q.id,side:signal.side,strategy:signal.strategy,key:signal.key,decided:at,threshold:signal.threshold};
+      if (!q || at < cooldown || equity < q.ask*100+rules.fee) {
+        signal = {label:'Potential',why:!q ? 'Waiting for a liquid quote.' : at < cooldown ? 'Post-exit cooldown.' : 'Insufficient paper buying power.'};
+      } else pending = {id:q.id,side:signal.side,strategy:signal.strategy,key:signal.key,decided:at,threshold:signal.threshold};
     }
-    const mark = position && quoteFor(position.id);
-    const equity = net + (mark ? (mark.bid-position.entry)*100-2*rules.fee : 0);
-    if (!position || mark) {peak = Math.max(peak,equity); drawdown = Math.max(drawdown,peak-equity);}
-    points.push({time:f.bar.time,observedAt:f.at,close:f.bar.close,rsi:x.rsi,vwap:x.vwap,label:signal.label,why:signal.why,side:signal.side??position?.side??0,
-      opening:s.opening,style:s.style,gex:f.gex && fresh(f.gex.time,at,30) ? f.gex.net : null,pool:f.pool && fresh(f.pool.time,at,5) ? f.pool.level : null});
+    markAccount();
+    points.push({time:f.bar.time,observedAt:f.at,close:f.bar.close,rsi:x.rsi,vwap:x.vwap,anchor,label:signal.label,why:signal.why,
+      side:signal.side??position?.side??0,opening:s.opening,style:s.style,recovery:s.recovery,locked:s.locked,
+      gex:f.gex && fresh(f.gex.time,at,30) ? f.gex.net : null,pool:f.pool && fresh(f.pool.time,at,5) ? f.pool.level : null});
   }
+  consumeEvents(Infinity);
   const wins = trades.filter(t=>t.pnl>0).length;
-  return {points,trades,model,position,pending,unresolved,rules,days:days.map(d=>({day:d.day,opening:d.opening,review:d.review,style:d.style,partial:d.partial})),
-    summary:{count:trades.length,wins,winRate:trades.length?wins/trades.length:null,net:Math.round(net*100)/100,drawdown:Math.round(drawdown*100)/100}};
+  const cash = external.capital + net-reserved-(position ? position.entry*100+rules.fee : 0);
+  return {points,trades,model,openingHistory,position,pending,unresolved,cancellations,rules,
+    account:{equity,cash,dailyPnl:s.dailyPnl,locked:s.locked,reserved},
+    days:days.map(d=>({day:d.day,opening:d.opening,review:d.review,style:d.style,thesis:d.thesis,decision:d.decision,
+      partial:d.partial,gaps:d.gaps,recovery:d.recovery,missingFrom:d.missingFrom,locked:d.locked})),
+    summary:{count:trades.length,wins,winRate:trades.length?wins/trades.length:null,net:Math.round(net*100)/100,
+      expectancy:trades.length?net/trades.length:null,drawdown:Math.round(drawdown*100)/100}};
 }
 
 // Score each day with weights frozen at its open, then update memory for the next day.
@@ -223,15 +381,57 @@ export function walkForward(tape, rules, seed = {}) {
     sessions.get(day).push(frame);
   }
   const rows = [];
-  let model = seed;
-  for (const [day, frames] of sessions) {
-    const slice = {symbol:tape.symbol,source:tape.source,frames};
-    const prior = Object.values(model).reduce((n, item)=>n+item.count,0);
-    const frozen = simulate(slice,rules,model,true,false);
-    const fixed = simulate(slice,rules,{},false,false);
+  let model = seed, history = tape.openingSeed ?? {};
+  let adaptiveCapital = rulesFor(rules).balance, fixedCapital = adaptiveCapital;
+  for (const [day,frames] of sessions) {
+    const slice = {symbol:tape.symbol,source:tape.source,frames,openingSeed:history,
+      quoteEvents:(tape.quoteEvents??[]).filter(e=>marketTime(stamp(e.at)).day===day)};
+    const prior = Object.values(model).reduce((n,item)=>n+item.count,0);
+    const comparable={...slice,quoteEvents:[]};
+    const frozen = simulate(comparable,rules,model,true,false,{initialCapital:adaptiveCapital});
+    const fixed = simulate(comparable,rules,{},false,false,{initialCapital:fixedCapital});
+    const original = simulate(comparable,rules,model,true,false,{keepOpening:true,initialCapital:adaptiveCapital});
     rows.push({day,prior,trained:prior>0,frozen:frozen.summary,fixed:fixed.summary,
+      keepOpening:original.summary,opening:frozen.days[0],
       openAtEnd:Boolean(frozen.position),fixedOpenAtEnd:Boolean(fixed.position)});
-    model = simulate(slice,rules,model).model;
+    const trained = simulate(slice,rules,model,true,true,{initialCapital:adaptiveCapital});
+    model = trained.model; history = trained.openingHistory;
+    adaptiveCapital = frozen.account.cash; fixedCapital = fixed.account.cash;
+  }
+  return rows;
+}
+
+// Compare both policies using the same recorded contract universe and minute observations.
+// Held-contract-only intraminute data is reported in the execution journal separately.
+export function sessionScore(tape,rules=tape.rules,seed=tape.seed??{},options={}) {
+  const common = {...tape,quoteEvents:[]};
+  const variants = [
+    ['Adaptive',simulate(common,rules,seed,true,false,options)],
+    ['Fixed',simulate(common,rules,{},false,false,options)]
+  ];
+  const rows = [];
+  for (const [policy,r] of variants) {
+    const groups = new Map();
+    const bucket = (dimension,value) => {
+      const key = dimension+'|'+value;
+      if (!groups.has(key)) groups.set(key,{dimension,value,count:0,wins:0,net:0,drawdown:0,peak:0});
+      return groups.get(key);
+    };
+    for (const trade of r.trades) {
+      const minute = marketTime(stamp(trade.entrySeenAt)).minute;
+      const period = minute<600 ? 'First 30 minutes' : minute<720 ? '10:00 to noon' : minute<840 ? 'Noon to 14:00' : 'After 14:00';
+      for (const group of [bucket('Setup',trade.strategy),bucket('Entry time ET',period),bucket('GEX',trade.key.split(' / ')[2])]) {
+        group.count++; group.wins+=Number(trade.pnl>0); group.net+=trade.pnl;
+        group.peak=Math.max(group.peak,group.net); group.drawdown=Math.max(group.drawdown,group.peak-group.net);
+      }
+    }
+    const last = tape.frames.at(-1).at;
+    const open = Number(Boolean(r.position));
+    const unpriced = r.unresolved.length + Number(Boolean(r.position && !fresh(r.position.lastBidTime,stamp(last),1)));
+    const tag = {policy,symbol:tape.symbol,day:r.days[0].day,rules:r.rules};
+    rows.push({...tag,dimension:'Session',value:'All setups',...r.summary,open,unpriced});
+    for (const g of groups.values()) rows.push({...tag,dimension:g.dimension,value:g.value,count:g.count,
+      wins:g.wins,net:g.net,expectancy:g.net/g.count,drawdown:g.drawdown,open:null,unpriced:null});
   }
   return rows;
 }

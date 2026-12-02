@@ -9,23 +9,31 @@
 <label>Premium stop<select id="stop"><option value="15">−15%</option><option value="20">−20%</option></select></label>
 <label>Profit target, %<input id="target" type="number" min="0.1" max="200" step="0.1" value="25"></label>
 <label>Fee per side, $<input id="fee" type="number" min="0" max="10" step="0.01" value="0.65"></label>
+<label>Starting paper balance, $<input id="balance" type="number" min="1" step="0.01" value="10000"></label>
+<label>Daily loss limit, $<input id="daily-loss" type="number" min="0.01" step="0.01" value="300"></label>
 <button class="primary" id="run">Run replay</button></section>
 <section class="forward" id="live-controls" hidden><div class="section-head"><div><h2>Forward paper worker</h2><p id="feed-state">Checking server feeds…</p></div><a href="/admin">Administrator sign in</a></div>
 <div class="controls"><label>Underlying<select id="live-symbol"><option>SPY</option><option>QQQ</option></select></label>
 <label>Premium stop<select id="live-stop"><option value="15">−15%</option><option value="20">−20%</option></select></label>
 <label>Profit target, %<input id="live-target" type="number" min="0.1" max="200" step="0.1" value="25"></label>
 <label>Fee per side, $<input id="live-fee" type="number" min="0" max="10" step="0.01" value="0.65"></label>
-<button class="primary" id="start" disabled>Start worker</button><button id="pause" disabled>Pause</button></div>
+<label>Starting paper balance, $<input id="live-balance" type="number" min="1" step="0.01" value="10000"></label>
+<label>Daily loss limit, $<input id="live-daily-loss" type="number" min="0.01" step="0.01" value="300"></label>
+<button class="primary" id="start" disabled>Start worker</button><button id="pause" disabled>Pause new entries</button></div>
 <label>Recorded session<select id="archives"><option value="">No captured sessions</option></select></label></section>
 <p class="message" id="message" role="status"></p>
 <div id="results"><div class="result-head"><span class="source" id="source">Synthetic sample</span><span id="scope"></span><button id="export">Export results</button><button id="export-tape">Export tape</button></div>
 <div class="metrics"><article><span>Net paper P&amp;L</span><strong id="net">—</strong></article><article><span>Win rate</span><strong id="wins">—</strong></article><article><span>Closed trades</span><strong id="count">—</strong></article><article><span>Max drawdown</span><strong id="dd">—</strong></article></div>
-<div class="analysis"><section class="card chart-card"><div class="section-head"><div><h2 id="symbol-title">SPY <small>/ 1 min</small></h2><p><span class="line-key"></span>Session VWAP <span class="entry-key">◆</span> Entry <span class="exit-key">●</span> Exit</p></div><label class="day-label">Session<select id="day"></select></label></div>
+<p id="account-status" class="message" role="status"></p>
+<div class="analysis"><section class="card chart-card"><div class="section-head"><div><h2 id="symbol-title">SPY <small>/ 1 min</small></h2><p><span class="line-key"></span>VWAP <span class="entry-key">◆</span> Entry <span class="exit-key">●</span> Exit</p></div><label class="day-label">Session<select id="day"></select></label></div>
 <canvas id="chart" height="240" role="img" aria-label="One-minute candles, session VWAP and paper fills"></canvas>
 <div class="scrub"><label for="cursor">Inspect candle</label><input type="range" id="cursor" min="0" max="0" value="0"><output id="clock"></output></div>
 </section><section class="card decision"><div class="section-head"><h2>Agent decision</h2></div><strong class="signal" id="signal">—</strong><p id="why"></p>
 <dl id="evidence"></dl></section></div>
-<section class="card journal"><nav aria-label="Results"><button data-view="trades" aria-pressed="true">Trade journal</button><button data-view="opening" aria-pressed="false">Opening review</button><button data-view="memory" aria-pressed="false">Learning</button><button data-view="holdout" aria-pressed="false">Walk-forward test</button></nav>
+<section class="card journal"><nav aria-label="Results"><button data-view="trades" aria-pressed="true">Trade journal</button><button data-view="cancelled" aria-pressed="false">Cancelled entries</button><button data-view="opening" aria-pressed="false">Opening review</button><button data-view="memory" aria-pressed="false">Learning</button><button data-view="holdout" aria-pressed="false">Walk-forward test</button><button data-view="scorecard" aria-pressed="false">Scorecard</button></nav>
+<div id="score-controls" class="controls" hidden><label>Symbol<select id="score-symbol"><option>All</option><option>SPY</option><option>QQQ</option></select></label>
+<label>Group by<select id="score-group"><option>Session</option><option>Setup</option><option>Entry time ET</option><option>GEX</option></select></label>
+<button id="export-score">Export scorecard</button></div>
 <p id="detail"></p><div class="scroll"><table><thead id="columns"></thead><tbody id="rows"></tbody></table></div><p id="open-position"></p></section></div>
 <footer>One standard option contract per paper position. All times Eastern.<a href="/">Hand to Hand Trading</a></footer></main>
 <script type="module" src="/paper-lab.js"></script></body></html>

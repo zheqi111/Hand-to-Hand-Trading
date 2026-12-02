@@ -2,7 +2,8 @@ import {mkdir, readFile, readdir, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {makeFeed} from './paper-feed.mjs';
-import {marketTime, rulesFor, simulate} from './public/paper-engine.js';
+import {connectQuotes} from './paper-stream.mjs';
+import {marketTime, rulesFor, simulate, sessionScore} from './public/paper-engine.js';
 
 async function read(path) {
   try {return JSON.parse(await readFile(path,'utf8'));}
@@ -14,49 +15,167 @@ async function save(path, data) {
   await rename(temporary,path);
 }
 const validId = id => /^(SPY|QQQ)-\d{4}-\d{2}-\d{2}$/.test(id);
-export function paperRunner(root, history, {feed = makeFeed(), now = Date.now} = {}) {
+export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, subscribe = connectQuotes} = {}) {
   const dir = join(root,'paper'), controlPath = join(dir,'control.json');
   let timer, queue = Promise.resolve(), status = 'Stopped', lastCheck = null, backoff = 0;
+  let watch=null, quoteTimer, flushTimer, collecting=false, quoteBusy=false, generation=0, stopped=false;
+  const quoteBuffer=[];
+  let quoteStatus='No open position';
+  const scoreCache=new Map();
   let config = {enabled:false,symbol:'SPY',rules:rulesFor()};
   const ready = (async()=>{await mkdir(dir,{recursive:true}); config = await read(controlPath) ?? config;})();
   const serial = work => {const next = queue.then(()=>ready).then(work); queue = next.catch(()=>{}); return next;};
   const ids = async()=> (await readdir(dir)).filter(n=>n.endsWith('.json') && validId(n.slice(0,-5))).map(n=>n.slice(0,-5)).sort((a,b)=>b.slice(-10).localeCompare(a.slice(-10)) || a.localeCompare(b));
   const session = id => read(join(dir,id+'.json'));
-  async function seedFor(symbol, rules, day) {
+  async function openingSeed(symbol,rules,day) {
     for (const id of await ids()) {
-      if (!id.startsWith(symbol+'-') || id.slice(-10) >= day) continue;
-      const archive = await session(id);
-      if (archive.engineVersion === 1 && Object.keys(rules).every(k=>archive.rules[k] === rules[k])) return archive.checkpoint.model;
+      if (!id.startsWith(symbol+'-') || id.slice(-10)>=day) continue;
+      const a=await session(id);
+      if (a.engineVersion===2 && Object.keys(rules).every(k=>a.rules[k]===rules[k])) {
+        return {seed:a.checkpoint.model,openingSeed:a.checkpoint.openingHistory};
+      }
     }
-    return {};
+    return {seed:{},openingSeed:{}};
   }
-  async function tick() {
-    if (!config.enabled || now() < backoff) return;
-    const {symbol,rules} = config, t = now(), {day} = marketTime(t), id = symbol+'-'+day;
-    lastCheck = new Date(t).toISOString();
-    const archive = await session(id);
-    const result = archive?.checkpoint;
-    const {frames,status:message} = await feed.collect(symbol,archive?.frames.at(-1)?.bar.time,result?.position?.id ?? result?.pending?.id,history);
-    if (!frames.length) {
-      if (message !== 'Awaiting next completed candle') status = message;
-      return;
+  async function accountFor(id,rules) {
+    const day=id.slice(-10);
+    let capital=rules.balance, dayNet=0, locked=false;
+    for (const key of await ids()) {
+      if (key===id || key.slice(-10)>day) continue;
+      const a=await session(key), c=a.checkpoint;
+      if (!c) continue;
+      capital+=c.summary.net;
+      if (c.position) capital-=c.position.entry*100+a.rules.fee;
+      if (key.slice(-10)===day) {dayNet+=c.summary.net; locked ||= Boolean(c.account?.locked);}
     }
-    const tape = archive ?? {engineVersion:1,symbol,source:'Forward paper • Alpaca SIP and OPRA / Unusual Whales',rules,seed:await seedFor(symbol,rules,day),frames:[]};
-    tape.frames.push(...frames);
-    const {trades,model,position,pending,summary,days} = simulate(tape,tape.rules,tape.seed);
-    tape.checkpoint = {trades,model,position,pending,summary,days};
-    await save(join(dir,id+'.json'),tape);
-    status = message;
+    return {capital,dayNet,locked};
   }
-  function poll() {
-    return serial(async()=>{
-      try {await tick();}
-      catch(error) {status = error.message; backoff = now()+60000;}
-    });
+  function unwatch() {
+    const old=watch; watch=null; old?.close?.();
+    quoteStatus='No open position';
+  }
+  function queueQuote(e,token) {
+    if (watch!==token || e.id!==token.contract || Date.parse(e.time)<=token.lastTime || marketTime(Date.parse(e.at)).minute>=token.end) return;
+    token.lastTime=Date.parse(e.time);
+    quoteBuffer.push({sessionId:token.sessionId,event:e});
+    if (!flushTimer) {
+      flushTimer=setTimeout(()=>{flushTimer=null; void serial(flushQuotes).catch(err=>{quoteStatus=err.message;});},350);
+      flushTimer.unref();
+    }
+  }
+  async function attachStream(token) {
+    if (watch!==token || token.connecting || token.close || now()<token.retryAt || stopped) return;
+    token.connecting=true; token.retryAt=now()+30000;
+    try {
+      const close=await subscribe(token.contract,e=>{if(watch===token){quoteStatus='Streaming OPRA quotes';queueQuote(e,token);}},
+        ()=>{if(watch===token){token.close=null;token.retryAt=now()+30000;quoteStatus='Stream interrupted. Polling the latest bid.';}});
+      if (watch!==token || stopped) close(); else token.close=close;
+    } catch {if(watch===token)quoteStatus='Streaming unavailable. Polling the latest bid.';}
+    finally {token.connecting=false;}
+  }
+  function track(id,position,end=960) {
+    if (!position || stopped) {unwatch();return;}
+    if (watch?.contract===position.id && watch.sessionId===id) return;
+    unwatch();
+    watch={contract:position.id,sessionId:id,end,lastTime:Date.parse(position.lastBidTime??position.entryTime),retryAt:0};
+    quoteStatus='Monitoring the held contract';
+    if (feed.latestBid) void attachStream(watch);
+  }
+  async function persist(id,tape) {
+    const {trades,model,openingHistory,position,pending,summary,days,account}=simulate(tape,tape.rules,tape.seed,true,true,{continueRecorded:true});
+    tape.checkpoint={trades,model,openingHistory,position,pending,summary,days,account};
+    tape.revision=(tape.revision??0)+1;
+    await save(join(dir,id+'.json'),tape); scoreCache.delete(id); track(id,position,tape.frames.at(-1).closeMinute??960);
+  }
+  async function flushQuotes() {
+    if (!quoteBuffer.length) return;
+    const id=quoteBuffer[0].sessionId;
+    const next=quoteBuffer.findIndex(v=>v.sessionId!==id);
+    const group=quoteBuffer.slice(0,next<0?quoteBuffer.length:next);
+    const tape=await session(id);
+    if (tape?.checkpoint.position) {
+      const events=tape.quoteEvents??=[];
+      for (const {event} of group) {
+        if (marketTime(Date.parse(event.at)).day===id.slice(-10) && (!events.length || Date.parse(event.at)>=Date.parse(events.at(-1).at))) events.push(event);
+      }
+      await persist(id,tape);
+    }
+    quoteBuffer.splice(0,group.length);
+  }
+  async function quotePoll() {
+    if (quoteBusy || stopped) return;
+    quoteBusy=true;
+    try {
+      await serial(flushQuotes);
+      const token=watch;
+      if (!token || !feed.latestBid) return;
+      const clock=marketTime(now());
+      if(clock.day!==token.sessionId.slice(-10) || clock.minute>=token.end) {unwatch();return;}
+      void attachStream(token);
+      if (now()-token.lastTime<3000) return;
+      const e=await feed.latestBid(token.contract);
+      if(e)queueQuote(e,token);
+      await serial(flushQuotes);
+    } catch(error){quoteStatus=error.message;}
+    finally{quoteBusy=false;}
+  }
+  async function poll() {
+    if(collecting || stopped) return;
+    collecting=true;
+    try{
+      await ready;
+      const version=generation,{symbol}=config, rules=rulesFor(config.rules), t=now(), {day}=marketTime(t), id=symbol+'-'+day;
+      const archive=await session(id), checkpoint=archive?.checkpoint;
+      if (watch && watch.sessionId!==id) unwatch();
+      if (archive?.engineVersion===1) {
+        await serial(async()=>{
+          const current=await session(id);
+          if(current?.engineVersion!==1)return;
+          const legacy=current.checkpoint;
+          current.legacyCheckpoint={through:current.frames.at(-1).at,trades:legacy.trades,model:legacy.model,position:legacy.position,summary:legacy.summary};
+          current.engineVersion=2;current.rules=rulesFor(current.rules);
+          await persist(id,current);
+        });
+        return;
+      }
+      if (checkpoint?.position) track(id,checkpoint.position,archive.frames.at(-1).closeMinute??960);
+      if ((!config.enabled && !checkpoint?.position) || now()<backoff) return;
+      lastCheck=new Date(t).toISOString();
+      const result=await feed.collect(symbol,archive?.frames.at(-1)?.bar.time,checkpoint?.position?.id??checkpoint?.pending?.id,
+        history,checkpoint?.days.at(-1)?.missingFrom);
+      await serial(async()=>{
+        if (version!==generation || stopped) return;
+        await flushQuotes();
+        if (!result.frames.length) {if(result.status!=='Awaiting next completed candle')status=result.status;return;}
+        const tape=await session(id) ?? {engineVersion:2,symbol,source:'Forward paper | Alpaca SIP and OPRA / Unusual Whales',
+          rules,...await openingSeed(symbol,rules,day),frames:[],quoteEvents:[]};
+        const account=await accountFor(id,rules);
+        const known=new Set(tape.frames.flatMap(f=>[f.bar.time,...(f.repairs??[]).map(b=>b.time)]).map(Date.parse));
+        for (const frame of result.frames) {
+          const repairs=frame.repairs?.filter(b=>!known.has(Date.parse(b.time)));
+          tape.frames.push({...frame,repairs,account,entriesPaused:!config.enabled,cancelBefore:config.lastPausedAt??0});
+          known.add(Date.parse(frame.bar.time));
+        }
+        await persist(id,tape);status=result.status;
+      });
+    } catch(error){status=error.message;backoff=now()+60000;}
+    finally{collecting=false;}
   }
   function start() {
-    if (timer) return;
-    timer = setInterval(poll,15000); timer.unref(); void poll();
+    if(timer) return;
+    stopped=false;timer=setInterval(poll,15000);timer.unref();
+    quoteTimer=setInterval(quotePoll,3000);quoteTimer.unref();void poll();
+  }
+  async function scorecard() {
+    const rows=[];
+    for (const id of await ids()) {
+      if(!scoreCache.has(id)) {
+        const a=await session(id);
+        scoreCache.set(id,sessionScore(a,a.rules,a.engineVersion===2?a.seed:{}));
+      }
+      rows.push(...scoreCache.get(id));
+    }
+    return {rows};
   }
   async function control(value) {
     return serial(async()=>{
@@ -68,21 +187,26 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now} =
         if (!alpaca || !whales) throw new Error('Configure Alpaca and Unusual Whales in the server environment first.');
         const rules = rulesFor(value.rules);
         if (config.enabled && config.symbol !== value.symbol) throw new Error('Pause the current symbol before starting another.');
-        const today = await session(value.symbol+'-'+marketTime(now()).day);
-        if (today && Object.keys(rules).some(k=>rules[k] !== today.rules[k])) throw new Error('Resume with the original rules for this session.');
-        next = {enabled:true,symbol:value.symbol,rules};
-      } else next = {...config,enabled:false};
+        const day=marketTime(now()).day;
+        const other=await session((value.symbol==='SPY'?'QQQ':'SPY')+'-'+day);
+        if(other?.checkpoint.position) throw new Error('The other symbol has an open position that still needs monitoring.');
+        if(other && ['balance','dailyLoss'].some(k=>rules[k]!==rulesFor(other.rules)[k])) throw new Error('Use the same account settings across symbols today.');
+        const today=await session(value.symbol+'-'+day);
+        if (today && Object.keys(rules).some(k=>rules[k] !== rulesFor(today.rules)[k])) throw new Error('Resume with the original rules for this session.');
+        next = {...config,enabled:true,symbol:value.symbol,rules};
+      } else next = {...config,enabled:false,lastPausedAt:now()};
       await save(controlPath,next);
-      config = next; backoff = 0; status = config.enabled ? 'Waiting for the next poll' : 'Paused';
+      config = next; generation++; backoff = 0; status = config.enabled ? 'Waiting for the next poll' : 'Entries paused. Open positions remain monitored.';
     });
   }
   async function info() {
     await ready;
-    return {config,status,lastCheck,feeds:feed.configured(),sessions:await ids()};
+    return {config:{...config,rules:rulesFor(config.rules)},status,quoteStatus,lastCheck,feeds:feed.configured(),sessions:await ids()};
   }
   async function route(req,url,json) {
     const path = url.pathname;
     if (path === '/api/paper' && req.method === 'GET') return json(200,await info());
+    if (path === '/api/paper/scorecard' && req.method === 'GET') return json(200,await scorecard());
     if (path === '/api/paper/session' && req.method === 'GET') {
       const id = url.searchParams.get('id');
       if (!validId(id)) return json(400,{error:'Invalid session.'});
@@ -100,5 +224,5 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now} =
     }
     return json(404,{error:'Unknown paper lab operation.'});
   }
-  return {start,stop:()=>clearInterval(timer),route,poll,control,info,session};
+  return {start,stop:()=>{stopped=true;clearInterval(timer);timer=null;clearInterval(quoteTimer);clearTimeout(flushTimer);flushTimer=null;unwatch();void serial(flushQuotes).catch(()=>{});},route,poll,quotePoll,control,info,session,scorecard};
 }
