@@ -1,4 +1,5 @@
 import {workspaceAccess} from './access.mjs';
+import {outlookRoutes} from './news-outlook.mjs';
 import {paperRunner} from './paper-runner.mjs';
 import http from 'node:http';
 import {readFile,mkdir,writeFile,readdir} from 'node:fs/promises';
@@ -17,7 +18,18 @@ files['/learning-ui.js']='learning-ui.js';
 files['/demo-ui.js']='demo-ui.js';
 files['/agent-lab']='paper-lab.html';
 for (const asset of ['paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
-export function createServer(dataDir=new URL('./data/gex/',import.meta.url)){
+const horizons = [
+  {path:'/research/day-trading', label:'Day trading', file:'paper-lab.html'},
+  {path:'/research/short-term', label:'Short-term', file:'paper-lab.html'},
+  {path:'/research/long-term', label:'Long-term', file:'news-outlook.html'}
+];
+for (const horizon of horizons) files[horizon.path] = horizon.file;
+for (const asset of ['news-outlook.js','outlook.css']) files['/'+asset] = asset;
+function renderHorizonNav(path) {
+  const links = horizons.map(h=>'<a href="'+h.path+'"'+(h.path===path?' aria-current="page"':'')+'>'+h.label+'</a>');
+  return '<nav class="horizon-nav" aria-label="Trading horizon"><strong>Trading horizon</strong>'+links.join('')+'</nav>';
+}
+export function createServer(dataDir=new URL('./data/gex/',import.meta.url), {outlookOptions}={}){
  async function history(){
   await mkdir(dataDir,{recursive:true});
   const names=(await readdir(dataDir)).filter(n=>n.endsWith('.json'));
@@ -26,6 +38,7 @@ export function createServer(dataDir=new URL('./data/gex/',import.meta.url)){
  }
  const access=workspaceAccess(fileURLToPath(dataDir));
  const analyst=photoRoutes(fileURLToPath(dataDir),history);
+ const outlook=outlookRoutes(fileURLToPath(dataDir),outlookOptions);
  const paper=paperRunner(fileURLToPath(dataDir),history);
  const server=http.createServer(async(req,res)=>{
   const json=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));};
@@ -34,6 +47,9 @@ export function createServer(dataDir=new URL('./data/gex/',import.meta.url)){
   const url=new URL(req.url,'http://localhost');
   try{
    if(await access.route(req,res,url,json))return;
+   if(url.pathname==='/api/outlook'||url.pathname.startsWith('/api/outlook/')) {
+     return await outlook(req,url,json,await access.current(req));
+   }
    if(url.pathname==='/api/paper'||url.pathname.startsWith('/api/paper/')){
     const user=await access.current(req);
     if(user?.role!=='admin')return json(user?403:401,{error:'Administrator sign-in required for forward paper trading.'});
@@ -42,7 +58,7 @@ export function createServer(dataDir=new URL('./data/gex/',import.meta.url)){
    if(url.pathname.startsWith('/api/gex')||url.pathname.startsWith('/api/analyst')){const user=await access.current(req);if(user?.role!=='admin')return json(user?403:401,{error:'Administrator sign-in required.'});}
    if(url.pathname==='/api/admin/reports'){const user=await access.current(req);if(user?.role!=='admin')return json(user?403:401,{error:'Administrator sign-in required.'});if(req.method!=='GET')return json(405,{error:'GET required.'});return json(200,{reports:await readReports(fileURLToPath(dataDir))});}
    if(await analyst(req,url,json))return;
-   if(url.pathname==='/api/status')return json(200,{mode:'manual',gex:'user_snapshots',news:'not_connected',execution:'disabled'});
+   if(url.pathname==='/api/status')return json(200,{mode:'manual',gex:'user_snapshots',news:process.env.OPENAI_API_KEY?'on_demand_configured':'not_connected',execution:'disabled'});
    if(url.pathname==='/api/gex'&&req.method==='POST'){
     if(!req.headers['content-type']?.startsWith('application/json'))return json(415,{error:'JSON required.'});
     let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>300000)return json(413,{error:'Snapshot too large.'});}
@@ -64,7 +80,12 @@ export function createServer(dataDir=new URL('./data/gex/',import.meta.url)){
    }
    if(req.method!=='GET')return json(405,{error:'Method not allowed.'});
    const file=files[url.pathname];if(!file){res.writeHead(404);return res.end('Not found');}
-   const body=await readFile(new URL('./public/'+file,import.meta.url));
+   let body=await readFile(new URL('./public/'+file,import.meta.url));
+   if(file.endsWith('.html')) {
+     body=body.toString('utf8').replace('<!-- trading horizons -->',renderHorizonNav(url.pathname));
+     const selected=horizons.find(h=>h.path===url.pathname);
+     if(selected?.file==='paper-lab.html') body=body.replace('Agent lab<span>.</span>',selected.label+' <span>Agent Lab</span>');
+   }
    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(body);
   }catch{json(500,{error:'Unable to read or save local data. Check the server and try again.'});}
  });

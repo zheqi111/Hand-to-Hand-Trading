@@ -6,6 +6,14 @@ Responsive trading research prototype for the web and mobile browsers. Built wit
 
 Open this folder, then run `npm run dev` in the terminal. Visit http://127.0.0.1:5173. Run `npm test` and `npm run check` for verification.
 
+## Choose a trading horizon
+
+The homepage links to three research views. **Day trading** and **Short-term** open the same minute-based Agent Lab at `/research/day-trading` and `/research/short-term`. Both use the existing paper execution and exit rules. **Long-term** opens `/research/long-term` and uses a separate news agent for 3, 6 or 12 month market outlooks.
+
+Set `OPENAI_API_KEY` in your private server environment. `OUTLOOK_MODEL` defaults to `gpt-5.4-mini` and must support Responses API web search and structured outputs. Sign in as an administrator, open **Long-term**, choose a ticker and horizon, and select **Research current news**. One research pass searches news, earnings, policy and primary calendars. A second pass builds a directional thesis and base, upside and downside scenarios from that evidence. Reports link to the cited sources, distinguish scheduled dates from possible developments, and show what would invalidate each scenario. Insufficient or outdated evidence leaves the existing report in place.
+
+Review the draft and select **Publish reviewed outlook** to make it available to active members. Short-term paper trades and learning records are independent of news reports. The local server saves the current draft and the latest publication per ticker and horizon under `data/gex/news-outlooks/`. Generate a new draft to refresh the evidence, or withdraw a publication from the same page.
+
 ## Test the adaptive options agent
 
 For a standalone replay, run `node scripts/export-replay.mjs` and open `Agent-Lab.html` in your browser. It includes the synthetic sessions, file import, chart, journal and walk-forward comparison.
