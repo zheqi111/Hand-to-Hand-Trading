@@ -8,19 +8,12 @@ const history=[{id:'demo-history',months,trackedAt:'2024-01-04T16:00:00Z',publis
 return {published:{id:'demo',asOf,through,months,stocks},quotes,history};
 }
 
-const demoPaths = {
-  '/':'home', '/agent-lab':'lab', '/research/day-trading':'lab',
-  '/research/short-term':'lab', '/research/stock-portfolio':'basket',
-  '/research/long-term':'basket', '/billing':'plans'
-};
 document.addEventListener('click', event => {
-  const anchor = event.target.closest('a');
-  const href = anchor?.getAttribute('href');
-  if (!href?.startsWith('/')) return;
-  const url = new URL(href, 'https://demo.invalid');
+  const route = event.target.closest('a')?.dataset.demoRoute;
+  if (!route || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
-  const page = demoPaths[url.pathname];
-  if (page) parent.postMessage({kind:'hth-demo',page,tier:url.searchParams.get('plan'),review:url.hash==='#account'}, '*');
+  const [page,tier,step] = route.split('/');
+  parent.postMessage({kind:'hth-demo',page,tier,review:step==='review'}, '*');
 });
 
 window.fetch = async (path, options) => {

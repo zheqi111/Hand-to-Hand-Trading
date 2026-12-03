@@ -28,6 +28,8 @@ try {
       assert.ok(box && box.y >= 0 && box.y + box.height <= size.height, label + ' must be visible on arrival');
     }
     await fits();
+    assert.equal(await link('Explore Long Term').getAttribute('href'), origin + '#basket');
+    assert.equal(await link('Explore Day Trade').getAttribute('href'), origin + '#lab');
     await app.locator('.trade-card').first().waitFor();
     await button('Conservative').click();
     assert.equal(await app.locator('.trade-card').count(),0);

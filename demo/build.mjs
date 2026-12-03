@@ -3,6 +3,10 @@ import {readFile, writeFile} from 'node:fs/promises';
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
 const pageFiles = {home:'customer.html', lab:'paper-lab.html', basket:'stock-portfolio.html', plans:'billing.html'};
+const paths = {
+  '/':'home', '/agent-lab':'lab', '/research/day-trading':'lab', '/research/short-term':'lab',
+  '/research/stock-portfolio':'basket', '/research/long-term':'basket', '/billing':'plans'
+};
 const pages = {};
 const fixtures = await read('demo/fixtures.js');
 const safeJSON = value => JSON.stringify(value).replaceAll('<','\\u003c');
@@ -27,12 +31,25 @@ for (const [name, file] of Object.entries(pageFiles)) {
     html = html.replace(/<section class="panel" aria-label="Membership status">[\s\S]*?<section id="account"[^>]*><\/section>/,
       '<section id="demo-checkout" class="panel" tabindex="-1"><h2>Checkout preview</h2><p id="demo-selection" role="status"></p><p>This demo uses sample data. Payments and account creation are disabled.</p></section>');
   }
+  html = html.replace(/(<a\b[^<>]*?)href="(\/[^"]*)"/g, (original, prefix, href) => {
+    const url = new URL(href, 'https://demo.invalid');
+    const page = paths[url.pathname];
+    if (!page) return original;
+    const tier = url.searchParams.get('plan');
+    const suffix = page === 'plans' && ['long_term','full'].includes(tier)
+      ? '/' + tier + (url.hash === '#account' ? '/review' : '') : '';
+    const route = page + suffix;
+    return prefix + 'data-demo-route="' + route + '" href="__DEMO_URL__#' + route + '"';
+  });
   const entry = html.match(/<script type="module" src="\/([^"]+)"><\/script>/)[1];
   const imports = {};
   async function addModule(path) {
     const key = 'hth/' + path;
     if (Object.hasOwn(imports, key)) return;
     let source = await read('public/' + path);
+    if (path === 'stock-portfolio.js') {
+      source = source.replace('Estimated using the latest available Alpaca IEX trade within four days.', 'Estimated using fictional demo prices.');
+    }
     const deps = [...source.matchAll(/(?:from\s*|import\s*)['"]\.\/([^'"]+)['"]/g)].map(match => match[1]);
     source = source.replace(/((?:from\s*|import\s*)['"])\.\//g, '$1hth/');
     imports[key] = 'data:text/javascript;charset=utf-8,' + encodeURIComponent(source);

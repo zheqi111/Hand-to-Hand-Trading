@@ -16,7 +16,10 @@ function render() {
   const next = app.cloneNode(false);
   next.title = names[key];
   document.title = names[key] + ' | Hand to Hand Trading';
-  next.srcdoc = pages[key].replace('<html lang="en">','<html lang="en" data-demo-plan="' + tier + '" data-demo-review="' + (anchor === 'review') + '">');
+  const address = new URL(location.href);
+  address.hash = '';
+  const demoURL = address.href.replaceAll('&','&amp;').replaceAll('"','&quot;');
+  next.srcdoc = pages[key].replaceAll('__DEMO_URL__', () => demoURL).replace('<html lang="en">','<html lang="en" data-demo-plan="' + tier + '" data-demo-review="' + (anchor === 'review') + '">');
   app.replaceWith(next);
   app = next;
 }
