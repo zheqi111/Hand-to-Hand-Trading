@@ -1,0 +1,36 @@
+import {strict as assert} from 'node:assert';
+import {chromium} from 'playwright-core';
+const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN});
+try {
+  const page=await browser.newPage(),errors=[],network=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if (/^https?:/.test(r.url()) && !r.url().startsWith('http://localhost:5173/')) network.push(r.url());});
+  await page.goto('http://localhost:5173/');
+  const app=page.frameLocator('#app');
+  await app.locator('.trade-card').first().waitFor();
+  await app.getByRole('button',{name:'Conservative',exact:true}).click();
+  assert.equal(await app.locator('.trade-card').count(),0);
+  await page.getByRole('link',{name:'Agent Lab',exact:true}).click();
+  await app.getByRole('button',{name:'Run replay',exact:true}).click();
+  assert.equal(await app.locator('#count').textContent(),'29');
+  await app.getByRole('button',{name:'Spread trial'}).click();
+  assert.match(await app.locator('#rows').innerText(),/20% trial/);
+  await app.locator('#target').fill('100');
+  await app.getByRole('button',{name:'Run replay'}).click();
+  assert.equal(await app.locator('#count').textContent(),'0');
+  await page.getByRole('link',{name:'Stock basket',exact:true}).click();
+  await app.locator('#allocation table').waitFor();
+  await app.locator('#mode').selectOption('whole');
+  await app.locator('#budget').fill('500');
+  assert.match(await app.locator('#allocation-status').innerText(),/Cash remaining/);
+  assert.equal(await app.locator('#allocation tbody tr').count(),3);
+  await app.locator('#months').selectOption('3');
+  await app.locator('#track-table tbody tr').first().waitFor();
+  await page.getByRole('link',{name:'Plans',exact:true}).click();
+  assert.match(await app.locator('body').innerText(),/7\.99/);
+  assert.match(await app.locator('body').innerText(),/26\.99/);
+  await app.getByRole('link',{name:'Open the stock portfolio'}).click();
+  await app.locator('#allocation table').waitFor();
+  assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
+  console.log('Verified homepage, risk filters, paper replay, spread trial, targets, stock sizing, benchmark, plans and navigation.');
+}finally{await browser.close();}
