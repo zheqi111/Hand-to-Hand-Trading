@@ -8,10 +8,16 @@ const pages = /* DEMO_PAGES */ {};
 const names = {home:'Choose your strategy',basket:'Long Term',lab:'Day Trade',plans:'Membership and billing'};
 const plans = ['long_term','full'];
 let app = document.getElementById('app');
+let currentPage;
 function render() {
   const [page,choice,anchor] = location.hash.slice(1).split('/');
   const key = Object.hasOwn(pages,page) ? page : 'home';
   const tier = key === 'plans' && plans.includes(choice) ? choice : '';
+  if (currentPage === 'plans' && key === 'plans') {
+    app.contentWindow.postMessage({kind:'hth-plan-selection',tier,review:anchor === 'review'}, '*');
+    return;
+  }
+  currentPage = key;
   // A new frame makes each strategy or plan one browser history entry.
   const next = app.cloneNode(false);
   next.title = names[key];

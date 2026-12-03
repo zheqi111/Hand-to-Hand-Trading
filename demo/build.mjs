@@ -57,16 +57,7 @@ for (const [name, file] of Object.entries(pageFiles)) {
   }
   let boot;
   if (name === 'plans') {
-    boot = [
-      "const tier = document.documentElement.dataset.demoPlan;",
-      "for (const card of document.querySelectorAll('[data-tier]')) {",
-      "  const selected = card.dataset.tier === tier;",
-      "  card.classList.toggle('is-selected', selected);",
-      "  card.querySelector('.plan-choice').hidden = !selected;",
-      "}",
-      "document.querySelector('#demo-selection').textContent = tier === 'full' ? 'Full membership · $26.99 USD per month.' : tier === 'long_term' ? 'Long-term stock research · $7.99 USD per month.' : 'Choose a plan above to review the monthly price.';",
-      "if (document.documentElement.dataset.demoReview === 'true') document.querySelector('#demo-checkout').focus();"
-    ].join('\n');
+    boot = await read('demo/plans.js');
   } else {
     await addModule(entry);
     boot = "import 'hth/" + entry + "';";
