@@ -1,0 +1,38 @@
+name: Launch checks
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts
+      - run: npm run check && npm test
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run test:browser
+      - run: docker build -t hth-launch-check .
+      - name: Validate deployment and check backup and restore
+        run: |
+          cp .env.example .env
+          echo 'PUBLIC_ORIGIN=https://localhost' >> .env
+          docker compose config --quiet
+          docker compose up -d --build --wait
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --insecure https://localhost/api/account > /dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --insecure https://localhost/api/account
+          sh scripts/backup.sh "$RUNNER_TEMP/backup"
+          docker compose stop app
+          docker compose run --rm --no-deps -T --entrypoint tar app -C /var/lib/hand-to-hand -xzf - < "$(find "$RUNNER_TEMP/backup" -name '*.tar.gz' -print -quit)"
+          docker compose start app
+          curl --retry 8 --retry-all-errors --fail --insecure https://localhost/api/account
+      - if: always()
+        run: docker compose down -v || true

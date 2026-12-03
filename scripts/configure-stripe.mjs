@@ -1,0 +1,43 @@
+import {readFile,writeFile,rename} from 'node:fs/promises';
+import {digest} from '../account-storage.mjs';
+import {stripeRequest,isMonthlyPlan} from '../billing.mjs';
+
+const key=process.env.STRIPE_SECRET_KEY, origin=new URL(process.env.PUBLIC_ORIGIN).origin;
+if (!/^https:\/\//.test(origin) || !/^sk_(test|live)_/.test(key || '')) throw new Error('Set a Stripe secret key and a public HTTPS origin.');
+const mode=key.startsWith('sk_live_')?'live':'test', file='.env.stripe.'+mode;
+const stripe=stripeRequest(key), lookup='hand_to_hand_usd_monthly_v1', scope=digest(origin).slice(0,20);
+let previous='';
+try {previous=await readFile(file,'utf8');} catch(e){if(e.code!=='ENOENT')throw e;}
+const saved=Object.fromEntries(previous.trim().split('\n').filter(Boolean).map(line=>line.split('=')));
+const prices=await stripe('prices?lookup_keys%5B%5D='+lookup);
+const price=prices.data[0] || await stripe('prices',{lookup_key:lookup,currency:'usd',unit_amount:'2699',
+  'recurring[interval]':'month','product_data[name]':'Hand to Hand monthly membership'},lookup);
+if (!price.active || !isMonthlyPlan(price)) throw new Error('The existing Stripe lookup key has different plan terms.');
+async function findResource(resource,match) {
+  let cursor='';
+  do {
+    const page=await stripe(resource+'?limit=100'+(cursor?'&starting_after='+encodeURIComponent(cursor):''));
+    const found=page.data.find(match); if(found)return found;
+    cursor=page.has_more?page.data.at(-1).id:'';
+  } while(cursor);
+}
+const portal=await findResource('billing_portal/configurations',c=>c.active && c.metadata?.hth_site===scope) ||
+  await stripe('billing_portal/configurations',{'metadata[hth_site]':scope,'business_profile[headline]':'Hand to Hand membership',
+    'features[invoice_history][enabled]':'true','features[payment_method_update][enabled]':'true',
+    'features[subscription_cancel][enabled]':'true','features[subscription_cancel][mode]':'at_period_end',
+    default_return_url:origin+'/billing'},'hth-portal-'+scope);
+const url=origin+'/api/billing/webhook';
+const events=['checkout.session.completed','customer.subscription.created','customer.subscription.updated','customer.subscription.deleted',
+  'customer.subscription.paused','customer.subscription.resumed','invoice.paid','invoice.payment_failed'];
+const params=Object.fromEntries(events.map((v,i)=>['enabled_events['+i+']',v]));
+const hook=await findResource('webhook_endpoints',h=>h.url===url) ||
+  await stripe('webhook_endpoints',{...params,url,api_version:'2025-06-30.basil'},'hth-webhook-'+scope);
+if(hook.status!=='enabled' || !events.every(type=>hook.enabled_events.includes(type) || hook.enabled_events.includes('*')))
+  throw new Error('Enable the required events on the existing Stripe webhook endpoint.');
+const secret=hook.secret || process.env.STRIPE_WEBHOOK_SECRET || (saved.STRIPE_ENDPOINT_ID===hook.id && saved.STRIPE_WEBHOOK_SECRET);
+if(!secret) throw new Error('Retrieve the existing webhook signing secret in Stripe and set STRIPE_WEBHOOK_SECRET before retrying.');
+const values={STRIPE_PRICE_ID:price.id,STRIPE_PORTAL_CONFIG_ID:portal.id,STRIPE_ENDPOINT_ID:hook.id,STRIPE_WEBHOOK_SECRET:secret};
+const tmp=file+'.'+Date.now()+'.tmp';
+await writeFile(tmp,Object.entries(values).map(([k,v])=>k+'='+v+'\n').join(''),{mode:0o600,flag:'wx'});
+await rename(tmp,file);
+console.log('Configured the USD 26.99 monthly plan, billing portal and webhook in Stripe '+mode+' mode. Private settings saved to '+file+'.');

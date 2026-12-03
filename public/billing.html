@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Membership and billing | Hand to Hand</title>
+  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/workspace.css">
+</head>
+<body class="customer"><main class="account-page">
+  <a href="/">Hand to Hand · Member research</a>
+  <h1>Membership and billing</h1>
+  <section class="panel plan" aria-labelledby="plan"><h2 id="plan">Monthly membership</h2>
+    <strong>$26.99 USD <small>per month</small></strong>
+    <p>Access reviewed trade plans, published outlooks, and the results journal. Your membership renews monthly until canceled.</p>
+    <p id="billing-status" role="status">Loading membership…</p>
+    <div class="account-actions">
+      <button id="checkout" class="primary" hidden>Subscribe with Stripe</button>
+      <button id="portal" hidden>Manage billing</button>
+      <a id="sign-in" href="#account" hidden>Sign in or create an account</a>
+    </div>
+    <p id="billing-message" role="status"></p>
+  </section>
+  <section id="account" class="panel" aria-label="Your account"></section>
+</main><script type="module" src="/billing.js"></script></body></html>

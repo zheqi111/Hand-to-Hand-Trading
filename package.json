@@ -1,1 +1,23 @@
-{"name":"hand-to-hand-trading","version":"0.1.0","private":true,"type":"module","scripts":{"dev":"node server.mjs","start":"node server.mjs","test":"node --test","check":"node --check public/app.js && node --check server.mjs"},"optionalDependencies":{"@msgpack/msgpack":"3.1.2","ws":"8.18.3"},"engines":{"node":">=20"}}
+{
+  "name": "hand-to-hand-trading",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "test": "node --test",
+    "check": "node --check public/app.js && node --check server.mjs",
+    "test:browser": "node scripts/browser-smoke.mjs"
+  },
+  "optionalDependencies": {
+    "@msgpack/msgpack": "3.1.2",
+    "ws": "8.23.1"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "playwright-core": "1.56.1"
+  }
+}
