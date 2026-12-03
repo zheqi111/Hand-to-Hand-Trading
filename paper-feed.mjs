@@ -45,6 +45,7 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
       {id,time:q.t,bid:q.bp,ask:q.ap,at:iso(at)} : null;
   }
   async function collect(symbol, lastBar, held, history, missingFrom) {
+    const tracked = new Set(Array.isArray(held) ? held : held ? [held] : []);
     const t = now(), {day,minute} = marketTime(t);
     if (minute < 571 || minute >= 960) return {status:'Outside regular session',frames:[]};
     if (calendar?.day !== day) {
@@ -67,17 +68,17 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
       expiration_date_gte:iso(t+86400000).slice(0,10),expiration_date_lte:iso(t+8*86400000).slice(0,10),limit:1000};
     const results = await Promise.allSettled([
       read(ALPACA,'/v1beta1/options/snapshots/'+symbol,params,'Alpaca'),
-      held ? read(ALPACA,'/v1beta1/options/quotes/latest',{symbols:held,feed:'opra'},'Alpaca') : null,
+      tracked.size ? read(ALPACA,'/v1beta1/options/quotes/latest',{symbols:[...tracked].join(','),feed:'opra'},'Alpaca') : null,
       read(WHALES,'/api/darkpool/'+symbol,{date:day,limit:500},'Unusual Whales'),
       read(WHALES,'/api/stock/'+symbol+'/spot-exposures',{date:day},'Unusual Whales')
     ]);
     const [chain,exact,prints,gamma] = results.map(r=>r.status === 'fulfilled' ? r.value : null);
     const observed = now(), warnings = results.filter(r=>r.status==='rejected').map(r=>r.reason.message);
     const contracts = Object.fromEntries(Object.entries(chain?.snapshots ?? {}).map(([id,v])=>[id,v.latestQuote]));
-    if (exact?.quotes?.[held]) contracts[held] = exact.quotes[held];
+    for (const id of tracked) if (exact?.quotes?.[id]) contracts[id] = exact.quotes[id];
     const acceptable = Object.entries(contracts).filter(([id,q])=>contractInfo(id,symbol,day) && q && Number.isFinite(q.bp) && q.bp >= 0 &&
       q.ap > 0 && q.ap >= q.bp && Date.parse(q.t) <= observed && observed-Date.parse(q.t)<MINUTE);
-    const quotes = acceptable.sort(([a],[b])=>Number(b===held)-Number(a===held) ||
+    const quotes = acceptable.sort(([a],[b])=>Number(tracked.has(b))-Number(tracked.has(a)) ||
       Math.abs(contractInfo(a,symbol,day).strike-spot)-Math.abs(contractInfo(b,symbol,day).strike-spot)).slice(0,100)
       .map(([id,q])=>({id,time:q.t,bid:q.bp,ask:q.ap}));
     const row = (gamma?.data ?? []).filter(r=>Date.parse(r.time)<=observed && observed-Date.parse(r.time)<30*MINUTE && Number.isFinite(numeric(r.gamma_per_one_percent_move_oi)))
@@ -111,5 +112,23 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     }
     return prices;
   }
-  return {collect,latestBid,latestStockPrices,configured:()=>feedConfig(env)};
+  async function firstSession(start,end) {
+    const days=await read('https://paper-api.alpaca.markets','/v2/calendar',{start,end},'Alpaca');
+    return days.map(d=>d.date).filter(d=>d>=start && d<=end).sort()[0] ?? null;
+  }
+  async function dailyCloses(symbols,date,adjustment,asof) {
+    const params={symbols:symbols.join(','),timeframe:'1Day',start:date+'T00:00:00Z',
+      end:date+'T23:59:59Z',feed:'sip',adjustment,asof,limit:1000};
+    const closes={};
+    do {
+      const page=await read(ALPACA,'/v2/stocks/bars',params,'Alpaca');
+      for (const symbol of symbols) {
+        const bar=page.bars?.[symbol]?.find(b=>b.t.slice(0,10)===date);
+        if (Number.isFinite(bar?.c) && bar.c>0) closes[symbol]=bar.c;
+      }
+      params.page_token=page.next_page_token;
+    } while (params.page_token);
+    return closes;
+  }
+  return {collect,latestBid,latestStockPrices,firstSession,dailyCloses,configured:()=>feedConfig(env)};
 }

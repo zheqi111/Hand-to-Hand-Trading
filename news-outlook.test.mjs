@@ -146,7 +146,8 @@ test('basket uses the long-term agent for each company and exposes only reviewed
   const route=outlookRoutes(root,{now,stockPrices:async symbols=>Object.fromEntries(symbols.map(s=>[s,{cents:10000,at:new Date(now()).toISOString()}])),
     respond:async body=>{
       const {symbol}=JSON.parse(body.input);if(body.tools)queried.push(symbol);
-      return responder({...forecast,direction:symbol==='CAT'?'Mixed':'Higher'})(body);
+      const item=issuerFixture(symbol);
+      return responder({...item.report,direction:symbol==='CAT'?'Mixed':'Higher'},item.search)(body);
     }});
   const call=(user,action='',body)=>routeCall(route,user,'/basket'+action,body,'months=12');
   assert.equal((await call(null)).status,401);
@@ -159,6 +160,38 @@ test('basket uses the long-term agent for each company and exposes only reviewed
   const result=(await call(member)).data;
   assert.deepEqual(Object.keys(result.quotes),['MSFT','JPM']);assert.equal(result.published.stocks.length,3);
   assert.equal(result.draft,undefined);assert.equal(result.published.stocks[0].sources.length,2);
-  assert.equal((await call(admin,'/withdraw',{id:result.published.id})).status,200);
+  assert.equal(result.history.length,1);assert.deepEqual(result.history[0].symbols,['MSFT','JPM']);
+  const replacement=(await call(admin,'/generate',{symbols:['JPM','CAT']})).data.draft;
+  assert.equal((await call(admin,'/publish',{id:replacement.id})).status,200);
+  assert.equal((await call(admin,'/withdraw',{id:replacement.id})).status,200);
+  const restarted=outlookRoutes(root,{now});
+  const archive=(await routeCall(restarted,member,'/basket',undefined,'months=12')).data.history;
+  assert.deepEqual(archive.map(r=>r.id),[result.published.id,replacement.id]);
   assert.equal((await call(member)).data.published,null);
+});
+
+function issuerFixture(symbol) {
+  const text='PUBLISHED 2026-01-22 Inflation eased. [1]\nPUBLISHED 2026-01-27 ISSUER '+symbol+' Operating cash flow grew. [2]\nSCHEDULED 2026-03-04 Statistical release. [1]';
+  const search={searched:true,parts:[{text,annotations:[...text.matchAll(/\[([12])\]/g)].map(m=>({
+    ...annotations[Number(m[1])-1],start_index:m.index,end_index:m.index+3}))}]};
+  const report={...structuredClone(forecast),direction:'Higher'};
+  report.drivers[1].fact='Operating cash flow grew.';
+  return {search,report};
+}
+
+test('positive portfolio outlooks require a recent issuer note linked to both a driver and the thesis',async()=>{
+  const evaluate=(report,search)=>generateOutlook({symbol:'JPM',months:12,portfolio:true},{now,respond:responder(report,search)});
+  const good=issuerFixture('JPM');
+  const result=await evaluate(good.report,good.search);
+  assert.equal(result.issuerEvidence.symbol,'JPM');assert.deepEqual(result.issuerEvidence.refs,[2]);
+  for (const symbol of ['MSFT','JPMX']) {
+    const {report,search}=issuerFixture(symbol);
+    assert.equal((await evaluate(report,search)).issuerEvidence,null);
+  }
+  const stale=issuerFixture('JPM');
+  stale.search.parts[0].text=stale.search.parts[0].text.replace('2026-01-27','2025-09-01');
+  stale.report.drivers[1].published='2025-09-01';
+  assert.equal((await evaluate(stale.report,stale.search)).issuerEvidence,null);
+  good.report.thesisRefs=[1];assert.equal((await evaluate(good.report,good.search)).issuerEvidence,null);
+  good.report.drivers[0].refs=[1,2];await assert.rejects(evaluate(good.report,good.search),/date/);
 });

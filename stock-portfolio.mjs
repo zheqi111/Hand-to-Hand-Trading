@@ -21,8 +21,12 @@ export async function researchStockBasket(symbols,months,research) {
   for (const symbol of stockSelection(symbols)) reports.push(await research({symbol,months}));
   return {
     id:reports[0].id,months,asOf:reports[0].asOf,through:reports[0].through,
-    stocks:reports.map(r=>({symbol:r.symbol,name:candidates[r.symbol],direction:r.direction,thesis:r.thesis,
-      risk:r.scenarios.find(s=>s.name==='Downside').impact,sources:r.sources.filter(s=>r.thesisRefs.includes(s.id) ||
-        r.scenarios.find(c=>c.name==='Downside').refs.includes(s.id)),asOf:r.asOf}))
+    stocks:reports.map(r=>{
+      const base=r.scenarios.find(c=>c.name==='Base'),downside=r.scenarios.find(c=>c.name==='Downside');
+      const cited=new Set([...r.thesisRefs,...downside.refs,...base.refs]);
+      return {symbol:r.symbol,name:candidates[r.symbol],direction:r.direction,thesis:r.thesis,
+        issuerEvidence:r.issuerEvidence,invalidation:base.invalidate,risk:downside.impact,
+        sources:r.sources.filter(source=>cited.has(source.id)),asOf:r.asOf};
+    })
   };
 }

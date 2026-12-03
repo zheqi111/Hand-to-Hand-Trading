@@ -55,14 +55,19 @@ try{
   assert.equal((await page.request.post(base+'/api/billing/webhook',{headers:{'stripe-signature':'t='+ts+',v1='+sig},data:raw})).status(),200);
   const folder=join(root,'news-outlooks'), asOf=new Date().toISOString();
   await mkdir(folder,{recursive:true});
-  const stocks=['MSFT','JPM'].map(symbol=>({symbol,name:symbol,direction:'Higher',thesis:'Sample thesis',risk:'Sample downside',sources:[]}));
-  await writeFile(join(folder,'stock.basket-12.json'),JSON.stringify({draft:null,published:{id:'browser-fixture',asOf,through:new Date(Date.now()+259200000).toISOString().slice(0,10),months:12,stocks}}));
+  const stocks=['MSFT','JPM'].map(symbol=>({symbol,name:symbol,direction:'Higher',thesis:'Sample thesis',risk:'Sample downside',asOf,issuerEvidence:{symbol,published:asOf.slice(0,10),fact:'Sample company filing',refs:[1]},sources:[{id:1,title:'Test issuer filing',url:'https://issuer.example/filing'}]}));
+  await writeFile(join(folder,'stock.basket-12.json'),JSON.stringify({draft:null,published:{id:'browser-fixture',asOf,through:new Date(Date.now()+259200000).toISOString().slice(0,10),months:12,stocks},
+    archive:[{basket:{id:'previous-fixture',months:12},symbols:['MSFT','JPM'],trackedAt:'2024-01-05T12:00:00Z',publishedAt:'2024-01-05T12:00:00Z',
+      entry:{date:'2024-01-08',prices:{MSFT:10000,JPM:10000,SPY:40000}},
+      marks:{12:{date:'2025-01-08',factors:{MSFT:1.2,JPM:1.1,SPY:1.12}}},status:'Tracking'}]}));
   await page.goto(base+'/research/stock-portfolio');
   await page.getByLabel('Available cash in USD').fill('1000.01');
   await page.getByRole('button',{name:'Calculate allocation'}).click();
   assert.match(await page.locator('#allocation').innerText(),/\$500\.01/);
   await page.getByLabel('Allocation method').selectOption('whole');
   assert.match(await page.locator('#allocation-status').innerText(),/Cash remaining \$1,000\.01/);
+  assert.match(await page.locator('#track-summary').innerText(),/1 of 1 completed baskets beat SPY/);
+  assert.match(await page.locator('#track-table').innerText(),/3\.00 pp/);
   await page.goto(base+'/billing');
   await page.getByRole('button',{name:'Manage billing'}).click();
   await page.waitForURL('https://billing.stripe.com/**');
@@ -83,6 +88,12 @@ try{
   await page.getByRole('button',{name:'Manage billing'}).waitFor();
   await page.goto(base+'/agent-lab');await page.getByRole('button',{name:'Run replay'}).click();
   assert.ok(Number(await page.locator('#count').textContent())>0);
+  await page.getByRole('button',{name:'Spread trial'}).click();
+  assert.match(await page.locator('#rows').innerText(),/15% current/);
+  assert.match(await page.locator('#rows').innerText(),/20% trial/);
+  await page.locator('#target').fill('100');
+  await page.getByRole('button',{name:'Run replay'}).click();
+  assert.equal(await page.locator('#count').textContent(),'0');
   assert.deepEqual(errors,[]);
   console.log('Browser passed registration, hosted checkout and portal redirects, email reset, login and synthetic replay.');
 }finally{
