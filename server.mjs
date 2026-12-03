@@ -27,7 +27,8 @@ const horizons = [
   {path:'/research/long-term', label:'Long-term', file:'news-outlook.html'}
 ];
 for (const horizon of horizons) files[horizon.path] = horizon.file;
-for (const asset of ['news-outlook.js','outlook.css']) files['/'+asset] = asset;
+files['/research/stock-portfolio']='stock-portfolio.html';
+for (const asset of ['news-outlook.js','outlook.css','stock-portfolio.js','stock-allocation.js']) files['/'+asset] = asset;
 function renderHorizonNav(path) {
   const links = horizons.map(h=>'<a href="'+h.path+'"'+(h.path===path?' aria-current="page"':'')+'>'+h.label+'</a>');
   return '<nav class="horizon-nav" aria-label="Trading horizon"><strong>Trading horizon</strong>'+links.join('')+'</nav>';

@@ -13,7 +13,7 @@ const validPassword = pass => typeof pass === 'string' && pass.length >= 12 && p
 const normalize = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const opaque = () => randomBytes(32).toString('hex');
 const tokenFrom = req => /(?:^|;\s*)hth_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
-const publicUser = u => u ? {email:u.email,role:u.role,subscription:u.subscription} : null;
+const publicUser = u => u ? {email:u.email,role:u.role,subscription:u.subscription,tier:u.tier} : null;
 const clearFile = path => unlink(path).catch(e => {if (e.code !== 'ENOENT') throw e;});
 const passwordFields = async password => {
   const salt = randomBytes(16).toString('hex');
@@ -65,7 +65,7 @@ export function membershipAccounts(root,config,options={}) {
     if (!session || session.until<=now()) return null;
     const user=await readRecord(accountPath(session.id));
     if (!user || (user.sessionVersion || 0)!==session.version) return null;
-    return {...user,subscription:await billing.subscription(user)};
+    return {...user,...await billing.entitlements(user)};
   }
   function cookie(res,token,ttl) {
     res.setHeader('Set-Cookie','hth_session='+token+'; HttpOnly; SameSite=Lax; Path=/; Max-Age='+ttl+(config.secure?'; Secure':''));
@@ -152,7 +152,7 @@ export function membershipAccounts(root,config,options={}) {
       const token=opaque();
       await saveRecord(sessionPath(token),{id,version:u.sessionVersion || 0,until:now()+lifetime});
       cookie(res,token,lifetime/1000);
-      return {...u,subscription:await billing.subscription(u)};
+      return {...u,...await billing.entitlements(u)};
     });
     const u=login?await authenticate():await lock('registration',authenticate);
     void pruneSessions().catch(()=>console.error('Session cleanup failed.'));

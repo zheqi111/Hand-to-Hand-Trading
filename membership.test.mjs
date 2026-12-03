@@ -32,14 +32,16 @@ async function workspace(t, overrides={}) {
     let response;
     if(url.hostname==='api.resend.com'){state.mail.push(JSON.parse(options.body));response={id:'email1'};}
     else if(url.pathname==='/v1/prices/price_month')response=state.price;
+    else if(url.pathname==='/v1/prices/price_long')response={...state.price,id:'price_long',unit_amount:799};
     else if(url.pathname==='/v1/customers')response={id:'cus_demo'};
     else if(url.pathname==='/v1/subscriptions'){
-      assert.equal(url.searchParams.get('customer'),'cus_demo');assert.equal(url.searchParams.get('price'),'price_month');
+      assert.equal(url.searchParams.get('customer'),'cus_demo');assert.equal(url.searchParams.has('price'),false);
       if(state.failList)return Response.json({error:'temporary'},{status:503});
       response={data:state.subscriptions,has_more:false};
     }else if(url.pathname==='/v1/checkout/sessions'){
       state.created++;response={id:'cs_'+state.created,url:'https://checkout.stripe.com/c/pay/test'};
-    }else if(url.pathname.startsWith('/v1/checkout/sessions/'))response={status:state.sessionStatus,url:'https://checkout.stripe.com/c/pay/test'};
+    }else if(url.pathname.endsWith('/expire'))response={status:'expired'};
+    else if(url.pathname.startsWith('/v1/checkout/sessions/'))response={status:state.sessionStatus,url:'https://checkout.stripe.com/c/pay/test'};
     else if(url.pathname==='/v1/billing_portal/sessions')response={url:'https://billing.stripe.com/p/session/test'};
     else throw new Error('Unexpected provider request '+url.pathname);
     return Response.json(response);
@@ -156,4 +158,25 @@ test('unconfigured billing and mail report unavailable without granting membersh
   assert.equal((await (await w.call('/api/billing',{session})).json()).connected,false);
   assert.equal((await w.call('/api/billing/checkout',{body:{},session})).status,503);
   assert.equal((await w.call('/api/account/forgot-password',{body:{email:credentials.email}})).status,503);
+});
+
+test('cheaper checkout is bound to long-term access and switching uncompleted checkouts expires the old session',async t=>{
+  const w=await workspace(t,{STRIPE_LONG_TERM_PRICE_ID:'price_long'}),session=await w.register();
+  const buy=tier=>w.call('/api/billing/checkout',{session,body:{tier}});
+  assert.equal((await buy('unknown')).status,400);
+  await buy('full');assert.equal((await buy('long_term')).status,200);
+  assert.ok(w.state.requests.some(r=>r.path==='/v1/checkout/sessions/cs_1/expire'));
+  assert.equal(w.state.requests.at(-1).params['line_items[0][price]'],'price_long');
+  const longPrice={...w.p,id:'price_long',unit_amount:799};
+  w.state.subscriptions=[w.active('active','paid',longPrice)];await w.event('invoice.paid');
+  const current=async()=> (await (await w.call('/api/account',{session})).json()).user;
+  assert.equal((await current()).tier,'long_term');
+  assert.equal((await w.call('/api/outlook/basket?months=12',{session})).status,200);
+  for (const path of ['/api/customer/reports','/api/customer/journal'])assert.equal((await w.call(path,{session})).status,403);
+  assert.equal((await buy('full')).status,409);
+  w.state.subscriptions=[w.active(),w.active('active','paid',longPrice)];await w.event('invoice.paid');
+  assert.equal((await current()).tier,'full');
+  assert.equal((await w.call('/api/customer/reports',{session})).status,200);
+  w.state.subscriptions=[w.active('past_due','open',longPrice)];await w.event('invoice.payment_failed');
+  assert.equal((await w.call('/api/outlook/basket?months=12',{session})).status,403);
 });

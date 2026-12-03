@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {createHmac} from 'node:crypto';
+import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -10,11 +11,12 @@ import {launchConfig} from '../launch-config.mjs';
 
 const {chromium}=createRequire(import.meta.url)('playwright-core');
 const root=await mkdtemp(join(tmpdir(),'hth-browser-'));
-const config=launchConfig({STRIPE_PRICE_ID:'price_test',STRIPE_SECRET_KEY:'test',STRIPE_WEBHOOK_SECRET:'test',
+const config=launchConfig({STRIPE_PRICE_ID:'price_test',STRIPE_LONG_TERM_PRICE_ID:'price_long',STRIPE_SECRET_KEY:'test',STRIPE_WEBHOOK_SECRET:'test',
   RESEND_API_KEY:'test',RESET_EMAIL_FROM:'test@example.test'});
 const price={id:'price_test',active:true,currency:'usd',unit_amount:2699,type:'recurring',billing_scheme:'per_unit',
   recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
-let resetLink;
+const longPrice={...price,id:'price_long',unit_amount:799};
+let resetLink,paid=false;
 async function provider(input,options){
   const {hostname,pathname}=new URL(input);
   if(hostname==='api.resend.com'){
@@ -23,14 +25,15 @@ async function provider(input,options){
   }
   switch(pathname){
     case '/v1/prices/price_test':return Response.json(price);
+    case '/v1/prices/price_long':return Response.json(longPrice);
     case '/v1/customers':return Response.json({id:'cus_browser'});
-    case '/v1/subscriptions':return Response.json({data:[],has_more:false});
+    case '/v1/subscriptions':return Response.json({data:paid?[{customer:'cus_browser',status:'active',latest_invoice:{status:'paid'},items:{data:[{price:longPrice,quantity:1,current_period_end:Math.floor(Date.now()/1000)+2592000}]}}]:[],has_more:false});
     case '/v1/checkout/sessions':return Response.json({id:'cs_demo',url:'https://checkout.stripe.com/c/pay/test'});
     case '/v1/billing_portal/sessions':return Response.json({url:'https://billing.stripe.com/p/session/test'});
     default:throw new Error('Unexpected provider request: '+pathname);
   }
 }
-const server=createServer(pathToFileURL(root+'/'),{config,accountOptions:{fetcher:provider}});
+const server=createServer(pathToFileURL(root+'/'),{config,outlookOptions:{stockPrices:async()=>({})},accountOptions:{fetcher:provider}});
 let browser;
 try{
   server.listen(0,'127.0.0.1');await once(server,'listening');
@@ -44,8 +47,22 @@ try{
   await page.getByLabel('Email',{exact:true}).fill('browser@example.test');
   await page.getByLabel('Password',{exact:true}).fill('test-original-password');
   await page.getByRole('button',{name:'Create customer account'}).click();
-  await page.getByRole('button',{name:'Subscribe with Stripe'}).click();
+  await page.getByRole('button',{name:'Subscribe to long-term research'}).click();
   await page.waitForURL('https://checkout.stripe.com/**');
+  paid=true;
+  const raw=JSON.stringify({type:'invoice.paid',data:{object:{customer:'cus_browser'}}});
+  const ts=Math.floor(Date.now()/1000),sig=createHmac('sha256','test').update(ts+'.'+raw).digest('hex');
+  assert.equal((await page.request.post(base+'/api/billing/webhook',{headers:{'stripe-signature':'t='+ts+',v1='+sig},data:raw})).status(),200);
+  const folder=join(root,'news-outlooks'), asOf=new Date().toISOString();
+  await mkdir(folder,{recursive:true});
+  const stocks=['MSFT','JPM'].map(symbol=>({symbol,name:symbol,direction:'Higher',thesis:'Sample thesis',risk:'Sample downside',sources:[]}));
+  await writeFile(join(folder,'stock.basket-12.json'),JSON.stringify({draft:null,published:{id:'browser-fixture',asOf,through:new Date(Date.now()+259200000).toISOString().slice(0,10),months:12,stocks}}));
+  await page.goto(base+'/research/stock-portfolio');
+  await page.getByLabel('Available cash in USD').fill('1000.01');
+  await page.getByRole('button',{name:'Calculate allocation'}).click();
+  assert.match(await page.locator('#allocation').innerText(),/\$500\.01/);
+  await page.getByLabel('Allocation method').selectOption('whole');
+  assert.match(await page.locator('#allocation-status').innerText(),/Cash remaining \$1,000\.01/);
   await page.goto(base+'/billing');
   await page.getByRole('button',{name:'Manage billing'}).click();
   await page.waitForURL('https://billing.stripe.com/**');

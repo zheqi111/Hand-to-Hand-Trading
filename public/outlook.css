@@ -15,3 +15,11 @@
 .outlook-page .citation {text-decoration:underline;text-underline-offset:2px;margin-right:8px;overflow-wrap:anywhere}
 .outlook-page #ticker {text-transform:uppercase;max-width:12ch}
 @media(max-width:600px){.horizon-nav strong{flex-basis:100%}.outlook-page #report section{padding:14px}}
+
+.portfolio-page h1{font-size:clamp(2rem,4vw,3.4rem);line-height:1.08;margin:22px 0 12px}
+.portfolio-page p{max-width:75ch;line-height:1.55}.portfolio-page [hidden]{display:none!important}
+.portfolio-page #review{display:block;border-top:1px solid var(--line);padding-top:1rem}
+.portfolio-page details{padding:12px 0;border-bottom:1px solid var(--line)}
+.portfolio-page summary{cursor:pointer}.portfolio-page details a{margin-right:.75rem}
+.portfolio-scroll{overflow-x:auto}.portfolio-scroll table{width:100%;min-width:18rem;border-collapse:collapse}
+.portfolio-scroll th,.portfolio-scroll td{text-align:left;padding:.7rem;border-bottom:1px solid var(--line)}

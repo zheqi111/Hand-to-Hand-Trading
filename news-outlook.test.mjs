@@ -139,3 +139,26 @@ test('homepage and horizon routes invoke separate agents through normal website 
     assert.equal(paper.config.enabled,false);assert.deepEqual(paper.sessions,[]);
   }finally{await rm(root,{force:true,recursive:true});}
 });
+
+test('basket uses the long-term agent for each company and exposes only reviewed stock choices',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'hth-portfolio-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  const queried=[];
+  const route=outlookRoutes(root,{now,stockPrices:async symbols=>Object.fromEntries(symbols.map(s=>[s,{cents:10000,at:new Date(now()).toISOString()}])),
+    respond:async body=>{
+      const {symbol}=JSON.parse(body.input);if(body.tools)queried.push(symbol);
+      return responder({...forecast,direction:symbol==='CAT'?'Mixed':'Higher'})(body);
+    }});
+  const call=(user,action='',body)=>routeCall(route,user,'/basket'+action,body,'months=12');
+  assert.equal((await call(null)).status,401);
+  assert.equal((await call(member,'/generate',{symbols:['MSFT','JPM']})).status,403);
+  assert.equal((await call(admin,'/generate',{symbols:['SPY','JPM']})).status,400);
+  const draft=await call(admin,'/generate',{symbols:['MSFT','JPM','CAT']});
+  assert.deepEqual(queried,['MSFT','JPM','CAT']);assert.equal(draft.status,201);
+  assert.equal((await call(member)).data.published,null);
+  assert.equal((await call(admin,'/publish',{id:draft.data.draft.id})).status,200);
+  const result=(await call(member)).data;
+  assert.deepEqual(Object.keys(result.quotes),['MSFT','JPM']);assert.equal(result.published.stocks.length,3);
+  assert.equal(result.draft,undefined);assert.equal(result.published.stocks[0].sources.length,2);
+  assert.equal((await call(admin,'/withdraw',{id:result.published.id})).status,200);
+  assert.equal((await call(member)).data.published,null);
+});

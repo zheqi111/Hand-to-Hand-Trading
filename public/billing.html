@@ -8,12 +8,20 @@
 <body class="customer"><main class="account-page">
   <a href="/">Hand to Hand · Member research</a>
   <h1>Membership and billing</h1>
-  <section class="panel plan" aria-labelledby="plan"><h2 id="plan">Monthly membership</h2>
+  <section class="panel plan" aria-labelledby="plan"><h2 id="plan">Full membership</h2>
     <strong>$26.99 USD <small>per month</small></strong>
-    <p>Access reviewed trade plans, published outlooks, and the results journal. Your membership renews monthly until canceled.</p>
+    <p>Includes the long-term stock portfolio, reviewed trade plans, published outlooks, and the results journal. Your membership renews monthly until canceled.</p>
+    <button id="checkout" class="primary" hidden>Subscribe with Stripe</button>
+  </section>
+  <section class="panel plan" aria-labelledby="long-plan"><h2 id="long-plan">Long-term stock research</h2>
+    <strong>$7.99 USD <small>per month</small></strong>
+    <p>Explore a basket of stocks selected from the long-term agent’s reviewed outlooks. Enter your available cash to see how much goes into each stock.</p>
+    <p><a href="/research/stock-portfolio">Open the stock portfolio</a></p>
+    <button id="long-checkout" class="primary" hidden>Subscribe to long-term research</button>
+  </section>
+  <section class="panel" aria-label="Membership status">
     <p id="billing-status" role="status">Loading membership…</p>
     <div class="account-actions">
-      <button id="checkout" class="primary" hidden>Subscribe with Stripe</button>
       <button id="portal" hidden>Manage billing</button>
       <a id="sign-in" href="#account" hidden>Sign in or create an account</a>
     </div>

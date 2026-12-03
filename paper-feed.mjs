@@ -98,5 +98,18 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     Object.assign(frames.at(-1),{at:iso(observed),pool,gex,quotes});
     return {frames,status:warnings.length ? [...new Set(warnings)].join(' ') : (!gex || !pool || !quotes.length ? 'Collecting candles. Confirmation data is incomplete.' : 'Collecting current market data')};
   }
-  return {collect,latestBid,configured:()=>feedConfig(env)};
+  async function latestStockPrices(symbols) {
+    if (!feedConfig(env).alpaca || !symbols.length) return {};
+    const data=await read(ALPACA,'/v2/stocks/trades/latest',{symbols:symbols.join(','),feed:'iex'},'Alpaca');
+    const prices={};
+    for (const symbol of symbols) {
+      const trade=data.trades?.[symbol];
+      if (Number.isFinite(trade?.p) && trade.p>0 && Number.isFinite(Date.parse(trade.t))) {
+        // Round up to a cent so whole-share estimates stay within their allocation.
+        prices[symbol]={cents:Math.ceil(Number((trade.p*100).toFixed(6))),at:trade.t};
+      }
+    }
+    return prices;
+  }
+  return {collect,latestBid,latestStockPrices,configured:()=>feedConfig(env)};
 }
