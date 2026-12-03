@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -15,8 +15,9 @@ jobs:
           node-version: 24
       - run: npm install --ignore-scripts
       - run: npm run check && npm test
-      - run: npx playwright-core install --with-deps chromium
       - run: npm run test:browser
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
       - run: docker build -t hth-launch-check .
       - name: Validate deployment and check backup and restore
         run: |
@@ -35,4 +36,4 @@ jobs:
           docker compose start app
           curl --retry 8 --retry-all-errors --fail --insecure https://localhost/api/account
       - if: always()
-        run: docker compose down -v || true
+        run: if test -f .env; then docker compose down -v; fi

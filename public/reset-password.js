@@ -1,10 +1,16 @@
 import {api} from './account.js';
 
-const token=location.hash.slice(1);
-if (token) history.replaceState(null,'',location.pathname);
+let token;
 const request=document.querySelector('#request-reset'),reset=document.querySelector('#set-password');
 const message=document.querySelector('#reset-message');
-request.hidden=Boolean(token);reset.hidden=!token;
+function readLink() {
+  token=location.hash.slice(1);
+  if (token) history.replaceState(null,'',location.pathname);
+  request.hidden=Boolean(token);reset.hidden=!token;
+  reset.reset();message.textContent='';
+}
+window.addEventListener('hashchange',readLink);
+readLink();
 async function submit(e) {
   e.preventDefault();
   const form=e.currentTarget,button=form.querySelector('button'),fields=Object.fromEntries(new FormData(form));
