@@ -153,7 +153,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
         const known=new Set(tape.frames.flatMap(f=>[f.bar.time,...(f.repairs??[]).map(b=>b.time)]).map(Date.parse));
         for (const frame of result.frames) {
           const repairs=frame.repairs?.filter(b=>!known.has(Date.parse(b.time)));
-          tape.frames.push({...frame,repairs,account,entriesPaused:!config.enabled,cancelBefore:config.lastPausedAt??0});
+          tape.frames.push({...frame,repairs,account,entryRiskChecked:true,entriesPaused:!config.enabled,cancelBefore:config.lastPausedAt??0});
           known.add(Date.parse(frame.bar.time));
         }
         await persist(id,tape);status=result.status;

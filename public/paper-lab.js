@@ -112,13 +112,13 @@ function journal(){
   $('score-controls').hidden=view!=='scorecard';
   showAccount();
   if(view==='trades'){
-    columns(['Exit time, ET','Contract','Setup','Entry ask','Exit bid','Exit reason','Net P&L']);
+    columns(['Exit time, ET','Contract','Setup','Entry ask','Planned loss / budget','Exit bid','Exit reason','Net P&L']);
     $('detail').textContent='One contract per fill. P&L includes the bid/ask spread and '+usd(result.rules.fee)+' per side.';
     for(const t of [...result.trades].reverse()){
       const day=marketTime(Date.parse(t.exitTime)).day;
       const jump=make('button',day.slice(5)+' · '+et(t.exitTime));
       jump.onclick=()=>{ $('day').value=day;setDay();const j=segment.findLastIndex(i=>Date.parse(tape.frames[i].at)<=Date.parse(t.exitSeenAt));if(j>=0){$('cursor').value=j;inspect();$('chart').scrollIntoView({block:'center'});}};
-      const pnl=make('span',usd(t.pnl));tone(pnl,t.pnl);rows.push(cells([jump,t.id,t.strategy,usd(t.entry),usd(t.exit),t.reason,pnl]));
+      const pnl=make('span',usd(t.pnl));tone(pnl,t.pnl);rows.push(cells([jump,t.id,t.strategy,usd(t.entry),t.plannedLoss==null?'Not recorded':usd(t.plannedLoss)+' / '+usd(t.riskBudget),usd(t.exit),t.reason,pnl]));
     }
   }else if(view==='cancelled'){
     columns(['Cancelled at ET','Contract','Setup','Reason']);

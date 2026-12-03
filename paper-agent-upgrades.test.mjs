@@ -73,16 +73,16 @@ test('intraminute stop, cash limits and daily lock use the observed bid even wit
   const d=entryTape(), pos=simulate(d).position;
   const at=new Date(Date.parse(pos.entrySeenAt)+3000).toISOString();
   d.quoteEvents=[{at,time:at,id:pos.id,bid:pos.entry*0.70,ask:pos.entry}];
-  const r=simulate(d,{dailyLoss:20});
+  const r=simulate(d,{dailyLoss:80});
   assert.equal(r.position,null);
   assert.equal(r.trades.at(-1).reason,'Stop loss');
   assert.equal(r.trades.at(-1).exitSeenAt,at);
   assert.equal(r.account.locked,true);
   assert.equal(r.account.cash,10000+r.summary.net);
   assert.equal(simulate(firstSession(),{balance:30,dailyLoss:20}).summary.count,0);
-  const later=simulate({...firstSession(),quoteEvents:d.quoteEvents},{dailyLoss:20});
+  const later=simulate({...firstSession(),quoteEvents:d.quoteEvents},{dailyLoss:80});
   assert.equal(later.summary.count,1);
-  const next=simulate({...tape,quoteEvents:d.quoteEvents},{dailyLoss:20});
+  const next=simulate({...tape,quoteEvents:d.quoteEvents},{dailyLoss:80});
   assert.ok(next.trades.some(t=>t.entrySeenAt.slice(0,10)>at.slice(0,10)));
 });
 
@@ -189,4 +189,30 @@ test('OPRA stream authenticates, subscribes to one contract and filters stale up
   assert.deepEqual(socket.sent[1].quotes,[id]);
   for(const age of [100,2*MINUTE]) socket.emit('message',[{T:'q',S:id,bp:1,ap:1.05,t:new Date(now-age)}]);
   assert.equal(updates.length,1);close();
+});
+
+test('selection and fill both reserve room for stop loss and fees, including other-symbol losses',()=>{
+  const d=entryTape(), before=d.frames.at(-2), fill=d.frames.at(-1);
+  const {id}=simulate(d).position;
+  const cheaper=id.slice(0,-8)+'00540000';
+  for (const f of [before,fill]) {
+    const q=f.quotes.find(q=>q.id===id);
+    f.quotes.push({...q,id:cheaper,ask:1,bid:0.99});
+  }
+  const rules={dailyLoss:20}, r=simulate(d,rules);
+  assert.equal(r.position.id,cheaper);assert.equal(r.position.plannedLoss,16.3);
+  assert.equal(r.position.riskBudget,20);
+  fill.account={capital:9995,dayNet:-5,locked:false};
+  const canceled=simulate(d,rules);assert.equal(canceled.position,null);
+  assert.match(canceled.cancellations.at(-1).reason,/daily loss budget/);
+  delete fill.account;fill.quotes.find(q=>q.id===cheaper).ask=1.4;fill.quotes.find(q=>q.id===cheaper).bid=1.39;
+  assert.match(simulate(d,rules).cancellations.at(-1).reason,/loss budget/);
+});
+
+test('continued journals retain historical fills and apply the new guard to newly collected frames',()=>{
+  const d=entryTape(), rules={dailyLoss:20};
+  const recorded=()=>simulate(d,rules,{},true,true,{continueRecorded:true});
+  assert.ok(recorded().position);assert.equal(simulate(d,rules).position,null);
+  d.frames.at(-1).entryRiskChecked=true;
+  assert.equal(recorded().position,null);assert.match(recorded().cancellations.at(-1).reason,/loss budget/);
 });

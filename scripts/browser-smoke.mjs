@@ -55,7 +55,7 @@ try{
   assert.equal((await page.request.post(base+'/api/billing/webhook',{headers:{'stripe-signature':'t='+ts+',v1='+sig},data:raw})).status(),200);
   const folder=join(root,'news-outlooks'), asOf=new Date().toISOString();
   await mkdir(folder,{recursive:true});
-  const stocks=['MSFT','JPM'].map(symbol=>({symbol,name:symbol,direction:'Higher',thesis:'Sample thesis',risk:'Sample downside',sources:[]}));
+  const stocks=['MSFT','JPM'].map(symbol=>({symbol,name:symbol,direction:'Higher',thesis:'Sample thesis',risk:'Sample downside',asOf,issuerEvidence:{symbol,published:asOf.slice(0,10),fact:'Sample company filing',refs:[1]},sources:[{id:1,title:'Test issuer filing',url:'https://issuer.example/filing'}]}));
   await writeFile(join(folder,'stock.basket-12.json'),JSON.stringify({draft:null,published:{id:'browser-fixture',asOf,through:new Date(Date.now()+259200000).toISOString().slice(0,10),months:12,stocks}}));
   await page.goto(base+'/research/stock-portfolio');
   await page.getByLabel('Available cash in USD').fill('1000.01');

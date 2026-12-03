@@ -9,7 +9,17 @@ function describe(stocks,host) {
   for (const s of stocks) {
     const details=document.createElement('details');
     details.append(node('summary',s.symbol+' · '+s.name+' · '+s.direction),node('p',s.thesis),node('h4','Downside case'),node('p',s.risk));
-    for (const src of s.sources) {
+    if (s.issuerEvidence) {
+      details.append(node('h4','Company evidence'),node('p',s.issuerEvidence.published+' · '+s.issuerEvidence.fact));
+      for (const src of s.sources.filter(source=>s.issuerEvidence.refs.includes(source.id))) {
+        const link=node('a',src.title);link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';
+        details.append(link,document.createTextNode(' '));
+      }
+    } else if (s.direction==='Higher') {
+      details.append(node('p','Excluded from allocation until a new review links recent company evidence to the thesis.'));
+    }
+    if (s.invalidation) details.append(node('h4','What would change the thesis'),node('p',s.invalidation));
+    for (const src of s.sources.filter(source=>!s.issuerEvidence?.refs.includes(source.id))) {
       const link=node('a',src.title);link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';
       details.append(link,document.createTextNode(' '));
     }
@@ -35,7 +45,7 @@ function allocate() {
         node('td',r.priceCents?usd(r.priceCents)+' · '+new Date(r.at).toLocaleString():'Price unavailable'));
       row.append(node('td',usd(r.amount)));
     }
-    host.append(table,node('p',mode==='whole'?'Estimated using the latest available Alpaca IEX trade within four days. Missing prices, rounding and shares above their target budget leave cash unallocated.':'Dollar targets assume your brokerage supports fractional purchases. Your budget stays in this browser.'));
+    host.append(table,node('p',mode==='whole'?'Estimated using the latest available Alpaca IEX trade within four days. Unpriced allocations stay in cash. If equal targets would fund only one name, the model tries an affordable pair first.':'Dollar targets assume your brokerage supports fractional purchases. Your budget stays in this browser.'));
   } catch(error) {status.textContent=error.message;}
 }
 async function request(months,action='',body) {
