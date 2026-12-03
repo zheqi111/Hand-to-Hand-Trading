@@ -19,6 +19,42 @@ function entryTape() {
   return data;
 }
 
+test('spread trial rechecks the exact fill and monitors two different held contracts through pause and restart',async t=>{
+  const data=entryTape(),controlId=simulate(data).position.id,trialId=controlId.slice(0,-8)+'00540000';
+  const decision=data.frames.at(-2),fill=data.frames.at(-1);
+  for (const frame of [decision,fill]) {
+    const q=frame.quotes.find(q=>q.id===controlId);
+    Object.assign(q,{ask:2,bid:1.76});
+    frame.quotes.push({...q,id:trialId,bid:1.84});
+  }
+  const tight=()=>simulate(data,{}, {},true,true,{tightSpread:true});
+  assert.equal(tight().position.id,trialId);
+  fill.quotes.at(-1).bid=1.83;assert.equal(tight().position,null);
+  assert.equal(simulate(data).position.id,controlId);fill.quotes.at(-1).bid=1.84;
+
+  const root=await mkdtemp(join(tmpdir(),'hth-spread-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  let ts=Date.parse(fill.at),emit,subscribed;
+  const feed={configured:()=>({alpaca:true,whales:true}),latestBid:async()=>null,
+    collect:async(_s,last)=>({status:'Ready',frames:last?[]:data.frames})};
+  const options={now:()=>ts,feed,subscribe:async(ids,cb)=>{subscribed=ids;emit=cb;return ()=>{};}};
+  const runner=paperRunner(root,async()=>[],options),id='SPY-2026-11-16';
+  try {
+    await runner.control({enabled:true,symbol:'SPY',rules:{}});await runner.poll();
+    assert.deepEqual(subscribed,[controlId,trialId].sort());
+    await runner.control({enabled:false});
+    ts+=4000;let at=new Date(ts).toISOString();
+    emit({id:controlId,time:at,at,bid:1.65,ask:1.72});await runner.quotePoll();
+    assert.equal((await runner.session(id)).checkpoint.position,null);
+    assert.equal((await runner.session(id)).spreadTrial.position.id,trialId);
+    await assert.rejects(runner.control({enabled:true,symbol:'QQQ',rules:{}}),/open position/);
+    ts+=4000;at=new Date(ts).toISOString();emit({id:trialId,time:at,at,bid:2.55,ask:2.60});await runner.quotePoll();
+    const restored=paperRunner(root,async()=>[],options);
+    const card=await restored.spreadResults();
+    assert.deepEqual(card.rows.map(r=>[r.policy,r.count,r.wins,r.open]),[['15% current',1,0,0],['8% trial',1,1,0]]);
+    assert.equal((await restored.session(id)).quoteEvents.length,2);
+  } finally {runner.stop();}
+});
+
 test('fills recheck RSI, learned threshold and GEX and explain cancellations',()=>{
   const d=entryTape(), last=d.frames.at(-1), prev=d.frames.at(-2);
   const pending=simulate({...d,frames:d.frames.slice(0,-1)}).pending;

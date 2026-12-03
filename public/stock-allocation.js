@@ -20,6 +20,26 @@ export function allocateBasket(basket, budget, mode, quotes={}, now=Date.now()) 
   const stale=!Number.isFinite(asOf) || asOf>now || now-asOf>30*86400000 || basket.through<new Date(now).toISOString().slice(0,10);
   const buys=basket.stocks.filter(isStockCandidate);
   if (stale || buys.length<2) return {rows:[],cash:budget,reason:stale?'The basket needs a fresh research review.':'At least two positive outlooks need dated company evidence linked to the thesis. Hold cash until the basket qualifies.'};
+  return sizeBasket(buys,budget,mode,quotes,now);
+}
+
+export function benchmarkAllocation(record,budget,mode,months) {
+  const mark=record.marks[months];
+  if (!record.entry || !mark) return null;
+  const at=record.entry.date+'T00:00:00Z';
+  const quotes=Object.fromEntries(Object.entries(record.entry.prices).map(([symbol,cents])=>[symbol,{at,cents}]));
+  const buys=record.symbols.map(symbol=>({symbol}));
+  const {rows,cash}=sizeBasket(buys,budget,mode,quotes,Date.parse(at));
+  const value=rows.reduce((sum,row)=>sum+row.amount*mark.factors[row.stock.symbol],cash);
+  const basketReturn=value/budget-1,spyReturn=mark.factors.SPY-1;
+  const held=rows.filter(r=>r.amount>0);
+  return {basketReturn,spyReturn,excess:basketReturn-spyReturn,cash,
+    positions:held.map(r=>({symbol:r.stock.symbol,amount:r.amount})),
+    positive:held.filter(r=>mark.factors[r.stock.symbol]>1).length,held:held.length};
+}
+
+export function sizeBasket(buys,budget,mode,quotes,now) {
+  if (buys.length<2) return {rows:[],cash:budget};
   const rows=buys.map((stock,index)=>{
     const target=Math.floor(budget/buys.length)+(index<budget%buys.length?1:0);
     const q=quotes[stock.symbol],time=Date.parse(q?.at);

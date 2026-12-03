@@ -1,4 +1,4 @@
-import {allocateBasket,budgetCents} from './stock-allocation.js';
+import {allocateBasket,budgetCents,benchmarkAllocation} from './stock-allocation.js';
 
 const el=id=>document.getElementById(id);
 const usd=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
@@ -26,7 +26,37 @@ function describe(stocks,host) {
     host.append(details);
   }
 }
+function showHistory() {
+  const history=state.history || [],host=el('track-table'),summary=el('track-summary');
+  host.replaceChildren();
+  if (!history.length) {summary.textContent='No publications have been archived for this research horizon.';return;}
+  let budget;
+  try {budget=budgetCents(el('budget').value.trim() || '1000');}
+  catch {summary.textContent='Enter a valid budget to view the comparison.';return;}
+  const mode=el('mode').value;
+  const pct=x=>(100*x).toFixed(2)+'%';
+  const table=document.createElement('table'),head=table.createTHead().insertRow();
+  for (const label of ['Tracked from','Entry close','Checkpoint','Measured on','Basket return','SPY return','Difference','Positive holdings','Starting allocation']) head.append(node('th',label));
+  const body=table.createTBody();
+  let mature=0,beats=0;
+  for (const record of [...history].reverse()) {
+    for (const months of [3,6,12]) {
+      const result=benchmarkAllocation(record,budget,mode,months);
+      if (result && months===record.months) {mature++;if(result.excess>1e-12)beats++;}
+      const row=body.insertRow(),mark=record.marks[months];
+      const allocation=result?[...result.positions.map(p=>p.symbol+' '+usd(p.amount)),'Cash '+usd(result.cash)].join(', '):null;
+      for (const value of [record.trackedAt.slice(0,10)+(record.publishedAt?'':' / first observed'),record.entry?.date || 'Pending',
+        months+' months',mark?.date || record.status,result?pct(result.basketReturn):'Pending',result?pct(result.spyReturn):'Pending',
+        result?(100*result.excess).toFixed(2)+' pp':'Pending',result?result.positive+' of '+result.held:'Pending',
+        allocation || record.symbols.join(', ') || 'Cash']) row.append(node('td',value));
+    }
+  }
+  summary.textContent=usd(budget)+' in '+(mode==='whole'?'whole shares':'fractional shares')+'. '+beats+' of '+mature+
+    ' completed baskets beat SPY at the selected research horizon. '+(history.length-mature)+' awaiting a result.';
+  host.append(table);
+}
 function allocate() {
+  showHistory();
   const host=el('allocation'),status=el('allocation-status');
   host.replaceChildren();status.textContent='';
   if (!state.published || !el('budget').value.trim()) return;
@@ -56,15 +86,16 @@ async function request(months,action='',body) {
 }
 async function load() {
   const version=++ticket;
-  state={};el('status').textContent='Loading research…';el('access').hidden=true;el('sizing').hidden=el('review').hidden=true;
+  state={};el('track-record').hidden=true;el('research').replaceChildren();el('allocation').replaceChildren();el('allocation-status').textContent='';el('status').textContent='Loading research…';el('access').hidden=true;el('sizing').hidden=el('review').hidden=true;
   el('admin-status').textContent='';
   try {
     const result=await request(el('months').value);
     if (version!==ticket) return;
     state=result;const basket=state.published,admin=Object.hasOwn(state,'draft');
     el('status').textContent=basket?'Published research as of '+basket.asOf.slice(0,10)+' · '+basket.months+' month outlook.':'No reviewed stock basket has been published for this horizon yet.';
-    el('sizing').hidden=!basket;
-    if (basket){describe(basket.stocks,el('research'));allocate();}
+    el('track-record').hidden=false;el('sizing').hidden=!basket && !state.history?.length;
+    if (basket) describe(basket.stocks,el('research'));
+    allocate();
     el('review').hidden=!admin;
     if (admin){
       el('universe').textContent=Object.entries(state.candidates).map(([s,name])=>s+' · '+name).join(', ');

@@ -4,6 +4,7 @@ import {join} from 'node:path';
 import {candidates,stockSelection,researchStockBasket} from './stock-portfolio.mjs';
 import {isStockCandidate} from './public/stock-allocation.js';
 import {makeFeed} from './paper-feed.mjs';
+import {archiveBasket,measureBasket,trackingView} from './basket-tracking.mjs';
 import {modelResponse} from './analyst.mjs';
 
 const DAY = 86400000;
@@ -175,7 +176,10 @@ export function outlookRoutes(root,options={}) {
   const pending = new Map();
   let writes = Promise.resolve();
   const quoteCache=new Map();
-  const getPrices=options.stockPrices || makeFeed().latestStockPrices;
+  const feed=options.trackingFeed || makeFeed();
+  const clock=options.now || Date.now;
+  const getPrices=options.stockPrices || feed.latestStockPrices;
+  let trackingJob,timer;
   function pricesFor(basket) {
     if (!basket) return {};
     const symbols=basket.stocks.filter(isStockCandidate).map(s=>s.symbol);
@@ -189,6 +193,7 @@ export function outlookRoutes(root,options={}) {
       await mkdir(folder,{recursive:true});
       const state = await readState(file);
       const result = change(state);
+      if (result===false) return false;
       const temporary = file+'.'+randomUUID()+'.tmp';
       await writeFile(temporary,JSON.stringify(state),'utf8');
       await rename(temporary,file);
@@ -197,7 +202,32 @@ export function outlookRoutes(root,options={}) {
     writes = operation.catch(()=>{});
     return operation;
   }
-  return async function(req,url,json,user) {
+  async function refreshTracking() {
+    for (const months of horizons) {
+      const file=join(folder,'stock.basket-'+months+'.json');
+      let state=await readState(file);
+      if (state.published && !state.archive?.some(r=>r.basket.id===state.published.id)) {
+        await update(file,current=>archiveBasket(current,current.published,new Date(clock()).toISOString(),true));
+        state=await readState(file);
+      }
+      for (const record of state.archive || []) {
+        if (record.status==='Complete' || record.status.startsWith('Legacy publication')) continue;
+        const before=JSON.stringify(trackingView(record));
+        try {
+          if (feed.configured().alpaca) await measureBasket(record,feed,clock());
+          else record.status='Waiting for Alpaca market data.';
+        } catch {record.status='Market data unavailable. Will retry.';}
+        if (before!==JSON.stringify(trackingView(record))) await update(file,current=>{
+          const found=current.archive.find(r=>r.basket.id===record.basket.id);
+          Object.assign(found,{entry:record.entry,marks:record.marks,status:record.status});
+        });
+      }
+    }
+  }
+  function refresh() {
+    return trackingJob??=refreshTracking().finally(()=>{trackingJob=null;});
+  }
+  async function route(req,url,json,user) {
     const admin = user?.role === 'admin';
     const reader = admin || user?.subscription === 'active';
     if (!reader) return json(user?403:401,{error:'Sign in with an active membership to view long-term research.'});
@@ -212,8 +242,9 @@ export function outlookRoutes(root,options={}) {
     const path=basket ? url.pathname.replace('/api/outlook/basket','/api/outlook') : url.pathname;
     if (req.method==='GET' && path==='/api/outlook') {
       const state = await readState(file);
-      const response=admin ? {...state,canGenerate:Boolean(options.respond||process.env.OPENAI_API_KEY)} : {published:state.published};
+      const response=admin ? {draft:state.draft,published:state.published,canGenerate:Boolean(options.respond||process.env.OPENAI_API_KEY)} : {published:state.published};
       if (basket) {
+        response.history=(state.archive || []).map(trackingView);
         response.quotes=await pricesFor(state.published);
         if (admin) response.candidates=candidates;
       }
@@ -250,10 +281,23 @@ export function outlookRoutes(root,options={}) {
       if (!selected || selected.id!==body.id) return false;
       if (publishing && basket && (options.now??Date.now)()-Date.parse(selected.asOf)>30*DAY) return false;
       if (publishing && selected.through<new Date((options.now??Date.now)()).toISOString().slice(0,10)) return false;
+      if (basket) {
+        const time=new Date(clock()).toISOString();
+        archiveBasket(state,state.published,time,true);
+        if (publishing) archiveBasket(state,selected,time);
+      }
       if (publishing) { state.published=selected; state.draft=null; }
       else state.published=null;
       return true;
     });
     return updated ? json(200,{updated:true}) : json(409,{error:'The selected report changed or its forecast window ended. Refresh before reviewing it.'});
+  }
+  route.refreshTracking=refresh;
+  route.start=()=>{
+    if (timer) return;
+    const tick=()=>void refresh().catch(()=>console.error('Basket tracking storage unavailable. Will retry.'));
+    tick();timer=setInterval(tick,3600000);timer.unref();
   };
+  route.stop=()=>{clearInterval(timer);timer=null;};
+  return route;
 }

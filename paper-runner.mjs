@@ -55,9 +55,12 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     quoteStatus='No open position';
   }
   function queueQuote(e,token) {
-    if (watch!==token || e.id!==token.contract || Date.parse(e.time)<=token.lastTime || marketTime(Date.parse(e.at)).minute>=token.end) return;
-    token.lastTime=Date.parse(e.time);
-    quoteBuffer.push({sessionId:token.sessionId,event:e});
+    if (watch!==token || !token.lastTimes.has(e.id) || Date.parse(e.time)<=token.lastTimes.get(e.id) || marketTime(Date.parse(e.at)).minute>=token.end) return;
+    token.lastTimes.set(e.id,Date.parse(e.time));
+    // An HTTP fallback can finish after a newer stream tick on the other contract.
+    const later=quoteBuffer.findIndex(item=>item.sessionId===token.sessionId && Date.parse(item.event.at)>Date.parse(e.at));
+    if (later<0) quoteBuffer.push({sessionId:token.sessionId,event:e});
+    else quoteBuffer.splice(later,0,{sessionId:token.sessionId,event:e});
     if (!flushTimer) {
       flushTimer=setTimeout(()=>{flushTimer=null; void serial(flushQuotes).catch(err=>{quoteStatus=err.message;});},350);
       flushTimer.unref();
@@ -67,25 +70,33 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     if (watch!==token || token.connecting || token.close || now()<token.retryAt || stopped) return;
     token.connecting=true; token.retryAt=now()+30000;
     try {
-      const close=await subscribe(token.contract,e=>{if(watch===token){quoteStatus='Streaming OPRA quotes';queueQuote(e,token);}},
+      const close=await subscribe(token.contracts.length===1?token.contracts[0]:token.contracts,e=>{if(watch===token){quoteStatus='Streaming OPRA quotes';queueQuote(e,token);}},
         ()=>{if(watch===token){token.close=null;token.retryAt=now()+30000;quoteStatus='Stream interrupted. Polling the latest bid.';}});
       if (watch!==token || stopped) close(); else token.close=close;
     } catch {if(watch===token)quoteStatus='Streaming unavailable. Polling the latest bid.';}
     finally {token.connecting=false;}
   }
-  function track(id,position,end=960) {
-    if (!position || stopped) {unwatch();return;}
-    if (watch?.contract===position.id && watch.sessionId===id) return;
+  function track(id,positions,end=960) {
+    const active=positions.filter(Boolean);
+    if (!active.length || stopped) {unwatch();return;}
+    const contracts=[...new Set(active.map(p=>p.id))].sort();
+    if (watch?.sessionId===id && contracts.join()===watch.contracts.join()) return;
     unwatch();
-    watch={contract:position.id,sessionId:id,end,lastTime:Date.parse(position.lastBidTime??position.entryTime),retryAt:0};
+    const lastTimes=new Map(active.map(p=>[p.id,Date.parse(p.lastBidTime??p.entryTime)]));
+    watch={contracts,sessionId:id,end,lastTimes,retryAt:0};
     quoteStatus='Monitoring the held contract';
     if (feed.latestBid) void attachStream(watch);
   }
   async function persist(id,tape) {
     const {trades,model,openingHistory,position,pending,summary,days,account}=simulate(tape,tape.rules,tape.seed,true,true,{continueRecorded:true});
     tape.checkpoint={trades,model,openingHistory,position,pending,summary,days,account};
+    if (tape.spreadTrialVersion===1) {
+      const trial=simulate(tape,tape.rules,tape.seed,true,true,{tightSpread:true});
+      tape.spreadTrial={position:trial.position,pending:trial.pending,trades:trial.trades,summary:trial.summary,
+        unpriced:trial.unresolved.length,account:trial.account};
+    }
     tape.revision=(tape.revision??0)+1;
-    await save(join(dir,id+'.json'),tape); scoreCache.delete(id); track(id,position,tape.frames.at(-1).closeMinute??960);
+    await save(join(dir,id+'.json'),tape); scoreCache.delete(id); track(id,[position,tape.spreadTrial?.position],tape.frames.at(-1).closeMinute??960);
   }
   async function flushQuotes() {
     if (!quoteBuffer.length) return;
@@ -93,7 +104,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     const next=quoteBuffer.findIndex(v=>v.sessionId!==id);
     const group=quoteBuffer.slice(0,next<0?quoteBuffer.length:next);
     const tape=await session(id);
-    if (tape?.checkpoint.position) {
+    if (tape?.checkpoint.position || tape?.spreadTrial?.position) {
       const events=tape.quoteEvents??=[];
       for (const {event} of group) {
         if (marketTime(Date.parse(event.at)).day===id.slice(-10) && (!events.length || Date.parse(event.at)>=Date.parse(events.at(-1).at))) events.push(event);
@@ -112,9 +123,10 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
       const clock=marketTime(now());
       if(clock.day!==token.sessionId.slice(-10) || clock.minute>=token.end) {unwatch();return;}
       void attachStream(token);
-      if (now()-token.lastTime<3000) return;
-      const e=await feed.latestBid(token.contract);
-      if(e)queueQuote(e,token);
+      const missing=token.contracts.filter(id=>now()-token.lastTimes.get(id)>=3000);
+      const bids=await Promise.allSettled(missing.map(id=>feed.latestBid(id)));
+      for (const event of bids.filter(b=>b.status==='fulfilled' && b.value).map(b=>b.value)
+        .sort((a,b)=>Date.parse(a.at)-Date.parse(b.at))) queueQuote(event,token);
       await serial(flushQuotes);
     } catch(error){quoteStatus=error.message;}
     finally{quoteBusy=false;}
@@ -138,16 +150,19 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
         });
         return;
       }
-      if (checkpoint?.position) track(id,checkpoint.position,archive.frames.at(-1).closeMinute??960);
-      if ((!config.enabled && !checkpoint?.position) || now()<backoff) return;
+      const shadow=archive?.spreadTrial;
+      const holding=checkpoint?.position || shadow?.position;
+      if (holding) track(id,[checkpoint?.position,shadow?.position],archive.frames.at(-1).closeMinute??960);
+      if ((!config.enabled && !holding) || now()<backoff) return;
       lastCheck=new Date(t).toISOString();
-      const result=await feed.collect(symbol,archive?.frames.at(-1)?.bar.time,checkpoint?.position?.id??checkpoint?.pending?.id,
+      const exact=[...new Set([checkpoint?.position,checkpoint?.pending,shadow?.position,shadow?.pending].filter(Boolean).map(p=>p.id))];
+      const result=await feed.collect(symbol,archive?.frames.at(-1)?.bar.time,exact.length>1?exact:exact[0],
         history,checkpoint?.days.at(-1)?.missingFrom);
       await serial(async()=>{
         if (version!==generation || stopped) return;
         await flushQuotes();
         if (!result.frames.length) {if(result.status!=='Awaiting next completed candle')status=result.status;return;}
-        const tape=await session(id) ?? {engineVersion:2,symbol,source:'Forward paper | Alpaca SIP and OPRA / Unusual Whales',
+        const tape=await session(id) ?? {engineVersion:2,spreadTrialVersion:1,symbol,source:'Forward paper | Alpaca SIP and OPRA / Unusual Whales',
           rules,...await openingSeed(symbol,rules,day),frames:[],quoteEvents:[]};
         const account=await accountFor(id,rules);
         const known=new Set(tape.frames.flatMap(f=>[f.bar.time,...(f.repairs??[]).map(b=>b.time)]).map(Date.parse));
@@ -165,6 +180,17 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     if(timer) return;
     stopped=false;timer=setInterval(poll,15000);timer.unref();
     quoteTimer=setInterval(quotePoll,3000);quoteTimer.unref();void poll();
+  }
+  async function spreadResults() {
+    const rows=[];
+    for (const id of await ids()) {
+      const tape=await session(id);
+      if (tape.spreadTrialVersion!==1 || !tape.spreadTrial) continue;
+      for (const [policy,run] of [['15% current',tape.checkpoint],['8% trial',tape.spreadTrial]]) {
+        rows.push({id,policy,...run.summary,open:run.position?1:0});
+      }
+    }
+    return {rows};
   }
   async function scorecard() {
     const rows=[];
@@ -189,7 +215,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
         if (config.enabled && config.symbol !== value.symbol) throw new Error('Pause the current symbol before starting another.');
         const day=marketTime(now()).day;
         const other=await session((value.symbol==='SPY'?'QQQ':'SPY')+'-'+day);
-        if(other?.checkpoint.position) throw new Error('The other symbol has an open position that still needs monitoring.');
+        if(other?.checkpoint.position || other?.spreadTrial?.position) throw new Error('The other symbol has an open position that still needs monitoring.');
         if(other && ['balance','dailyLoss'].some(k=>rules[k]!==rulesFor(other.rules)[k])) throw new Error('Use the same account settings across symbols today.');
         const today=await session(value.symbol+'-'+day);
         if (today && Object.keys(rules).some(k=>rules[k] !== rulesFor(today.rules)[k])) throw new Error('Resume with the original rules for this session.');
@@ -206,6 +232,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
   async function route(req,url,json) {
     const path = url.pathname;
     if (path === '/api/paper' && req.method === 'GET') return json(200,await info());
+    if (path === '/api/paper/spread-trial' && req.method === 'GET') return json(200,await spreadResults());
     if (path === '/api/paper/scorecard' && req.method === 'GET') return json(200,await scorecard());
     if (path === '/api/paper/session' && req.method === 'GET') {
       const id = url.searchParams.get('id');
@@ -224,5 +251,5 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     }
     return json(404,{error:'Unknown paper lab operation.'});
   }
-  return {start,stop:()=>{stopped=true;clearInterval(timer);timer=null;clearInterval(quoteTimer);clearTimeout(flushTimer);flushTimer=null;unwatch();void serial(flushQuotes).catch(()=>{});},route,poll,quotePoll,control,info,session,scorecard};
+  return {start,stop:()=>{stopped=true;clearInterval(timer);timer=null;clearInterval(quoteTimer);clearTimeout(flushTimer);flushTimer=null;unwatch();void serial(flushQuotes).catch(()=>{});},route,poll,quotePoll,control,info,session,scorecard,spreadResults};
 }

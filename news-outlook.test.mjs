@@ -160,7 +160,13 @@ test('basket uses the long-term agent for each company and exposes only reviewed
   const result=(await call(member)).data;
   assert.deepEqual(Object.keys(result.quotes),['MSFT','JPM']);assert.equal(result.published.stocks.length,3);
   assert.equal(result.draft,undefined);assert.equal(result.published.stocks[0].sources.length,2);
-  assert.equal((await call(admin,'/withdraw',{id:result.published.id})).status,200);
+  assert.equal(result.history.length,1);assert.deepEqual(result.history[0].symbols,['MSFT','JPM']);
+  const replacement=(await call(admin,'/generate',{symbols:['JPM','CAT']})).data.draft;
+  assert.equal((await call(admin,'/publish',{id:replacement.id})).status,200);
+  assert.equal((await call(admin,'/withdraw',{id:replacement.id})).status,200);
+  const restarted=outlookRoutes(root,{now});
+  const archive=(await routeCall(restarted,member,'/basket',undefined,'months=12')).data.history;
+  assert.deepEqual(archive.map(r=>r.id),[result.published.id,replacement.id]);
   assert.equal((await call(member)).data.published,null);
 });
 

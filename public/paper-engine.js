@@ -222,9 +222,13 @@ function entryBlock(q,equity,budget,rules,checkRisk) {
   if (checkRisk && plannedLoss(q,rules)>budget+1e-8) return 'Planned loss including fees exceeds the available daily loss budget.';
   return null;
 }
-function entryQuotes(f, symbol, day, side, at) {
+export const currentSpread = 0.15, trialSpread = 0.08;
+function withinSpread(q,cap) {
+  return q.ask-q.bid <= q.ask*cap+1e-10;
+}
+function entryQuotes(f, symbol, day, side, at, cap) {
   return f.quotes.filter(q => contractInfo(q.id,symbol,day).side === side && q.bid > 0 &&
-    fresh(q.time,at,1) && (q.ask - q.bid) / q.ask <= 0.15)
+    fresh(q.time,at,1) && withinSpread(q,cap))
     .sort((a,b) => Math.abs(contractInfo(a.id,symbol,day).strike - f.bar.close) - Math.abs(contractInfo(b.id,symbol,day).strike - f.bar.close) || a.id.localeCompare(b.id));
 }
 export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn = true, options = {}) {
@@ -234,6 +238,7 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
         !Number.isSafeInteger(s?.count) || s.count < 0 || !Number.isFinite(s.reward) || Math.abs(s.reward) > s.count * 0.5)) {
     throw new Error('Invalid opening learning history.');
   }
+  const spreadCap=options.tightSpread ? trialSpread : currentSpread;
   const rules = rulesFor(settings), model = structuredClone(seed);
   const openingHistory = structuredClone(options.openingSeed ?? tape.openingSeed ?? {});
   for (const [key,v] of Object.entries(openingHistory)) {
@@ -350,7 +355,7 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
       if (gap || f.cancelBefore >= pending.decided) reject = 'A candle gap or operator pause interrupted this decision.';
       else if (signal.label !== 'Good setup') reject = signal.why;
       else if (signal.key !== pending.key) reject = 'Strategy, direction or GEX regime changed before entry.';
-      else if (!q || !fresh(q.time,at,1) || q.bid <= 0 || (q.ask-q.bid)/q.ask>0.15 ||
+      else if (!q || !fresh(q.time,at,1) || q.bid <= 0 || !withinSpread(q,spreadCap) ||
           stamp(q.time)<=pending.decided || at-pending.decided >= 2*MINUTE) reject = 'No eligible next quote for the selected contract.';
       else reject=entryBlock(q,equity,budget,rules,checkRisk);
       if (reject) {
@@ -363,7 +368,7 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
       }
       pending = null;
     } else if (signal.label === 'Good setup') {
-      const quotes=entryQuotes(f,tape.symbol,s.day,signal.side,at);
+      const quotes=entryQuotes(f,tape.symbol,s.day,signal.side,at,spreadCap);
       const q=checkRisk ? quotes.find(quote=>!entryBlock(quote,equity,budget,rules,true)) : quotes[0];
       const unavailable=!quotes.length ? 'Waiting for a liquid quote.' :
         at<cooldown ? 'Post-exit cooldown.' : entryBlock(q || quotes[0],equity,budget,rules,checkRisk);

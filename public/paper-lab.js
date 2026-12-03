@@ -10,7 +10,7 @@ const opt = (label,value)=>new Option(label,value);
 const sample = sampleTape();
 let tape, result, baseline, segment, walkRows, openingModel, view='trades', live=false, imported, archiveId='', revision='', pollBusy=false, modeVersion=0;
 let selectedTape=sample;
-let recordedRows=[], replayRows=null;
+let recordedRows=[], spreadRows=[], replayRows=null;
 const sampleRules = ()=>rulesFor({balance:+$('balance').value,dailyLoss:+$('daily-loss').value,stop:+$('stop').value,target:+$('target').value,fee:+$('fee').value});
 const say = msg=>{$('message').textContent=msg;};
 function tone(node,n) {node.className=n>0?'positive':n<0?'negative':'';}
@@ -124,6 +124,24 @@ function journal(){
     columns(['Cancelled at ET','Contract','Setup','Reason']);
     $('detail').textContent='Each rejected fill retains its original decision and the reason it was cancelled.';
     for(const c of [...result.cancellations].reverse()) rows.push(cells([et(c.time),c.id,c.strategy,c.reason]));
+  }else if(view==='spread'){
+    columns(['Session','Paper policy','Closed trades','Win rate','Net P&L','Average trade','Drawdown','Open']);
+    $('detail').textContent=live?'All forward sessions collected since the trial began. Each pair starts with the same account and learning history. The totals show the worst individual session drawdown.':
+      'Replay comparison on the selected tape. Each policy uses the same recorded observations. Older tapes may lack intraminute quotes for alternative contracts.';
+    const comparison=live ? spreadRows : [result,simulate(tape,result.rules,openingModel,true,true,{tightSpread:true})]
+      .map((run,i)=>({id:'Replay',policy:i?'8% trial':'15% current',...run.summary,open:run.position?1:0}));
+    const totals=[];
+    if (live && comparison.length) {
+      for (const policy of ['15% current','8% trial']) {
+        const paired=comparison.filter(row=>row.policy===policy);
+        const sum=key=>paired.reduce((total,row)=>total+row[key],0);
+        const count=sum('count'),net=sum('net');
+        totals.push({id:'All sessions',policy,count,winRate:count?sum('wins')/count:null,net,
+          expectancy:count?net/count:null,drawdown:paired.reduce((worst,row)=>Math.max(worst,row.drawdown),0),open:sum('open')});
+      }
+    }
+    for (const m of [...totals,...comparison]) rows.push(cells([m.id,m.policy,m.count,percent(m.winRate),usd(m.net),
+      m.expectancy==null?'N/A':usd(m.expectancy),usd(m.drawdown),m.open]));
   }else if(view==='scorecard'){
     columns(['Date','Symbol','Policy','Group','Trades','Net P&L','Average trade','Drawdown','Open','Unpriced']);
     $('detail').textContent=(live?'Recorded forward sessions. ':tape.source+'. ')+
@@ -151,7 +169,7 @@ function journal(){
     $('detail').textContent='Adaptive rules earned '+usd(result.summary.net)+' across '+result.summary.count+' closed trades. Fixed rules earned '+usd(baseline.summary.net)+' across '+baseline.summary.count+' on the same tape. Negative adjustments make the next entry easier.';
     for(const [key,s] of Object.entries(result.model)){const adjust=-Math.max(-0.12,Math.min(0.12,s.reward/(s.count+5)));rows.push(cells([key,s.count,(adjust*100).toFixed(1)+' points']));}
   }
-  if(!rows.length){const empty={trades:'No paper positions have closed.',cancelled:'No cancelled entries.',scorecard:'No sessions match these filters.'};const tr=cells([empty[view]??'No closed examples yet.']);tr.firstChild.colSpan=7;rows.push(tr);}
+  if(!rows.length){const empty={spread:'Forward comparison begins with the first new session recorded after installation.',trades:'No paper positions have closed.',cancelled:'No cancelled entries.',scorecard:'No sessions match these filters.'};const tr=cells([empty[view]??'No closed examples yet.']);tr.firstChild.colSpan=7;rows.push(tr);}
   $('rows').replaceChildren(...rows);
   const pos=result.position;const open=pos?'Open at last observation: '+pos.id+' · Entry '+usd(pos.entry)+' · Stop bid '+usd(pos.stopBid)+' · Target bid '+usd(pos.targetBid)+'.':'';
   $('open-position').textContent=[open,result.unresolved.length?result.unresolved.length+' earlier positions lack a closing quote and are excluded from realized P&L.':''].filter(Boolean).join(' ');
@@ -166,7 +184,7 @@ $('export-score').onclick=()=>download({source:live?'Recorded forward sessions':
 $('export-tape').onclick=()=>download(tape,'paper-tape.json');
 $('cursor').oninput=inspect;$('day').onchange=setDay;
 new ResizeObserver(()=>{if(!$('results').hidden && result)draw(+$('cursor').value);}).observe($('chart'));
-for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;journal();if(live && view==='scorecard')void liveData();};
+for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;journal();if(live && ['scorecard','spread'].includes(view))void liveData();};
 function replay(){try{display(selectedTape,sampleRules(),selectedTape.seed??{});say('');}catch(e){say(e.message);}}
 $('run').onclick=replay;
 $('dataset').onchange=()=>{if($('dataset').value==='file'){ $('dataset').value=selectedTape===sample?'sample':'imported';$('file').click();}
@@ -190,12 +208,16 @@ async function liveData(sync=false){
     if(!preferred){$('results').hidden=true;$('feed-state').textContent+=' · No recorded sessions yet.';return;}
     $('archives').value=preferred;
     const data=await request('/api/paper/session?id='+encodeURIComponent(preferred));if(version!==modeVersion)return;
+    if(view==='spread') {
+      const trial=await request('/api/paper/spread-trial');if(version!==modeVersion)return;
+      spreadRows=trial.rows;
+    }
     if(view==='scorecard') {
       const card=await request('/api/paper/scorecard');if(version!==modeVersion)return;
       recordedRows=card.rows;
     }
     const key=preferred+' '+(data.revision??data.frames.at(-1).at);
-    if(revision!==key){display(data,data.rules,data.seed,true);revision=key;}else if(view==='scorecard')journal();else showAccount();
+    if(revision!==key){display(data,data.rules,data.seed,true);revision=key;}else if(['scorecard','spread'].includes(view))journal();else showAccount();
   }catch(e){if(version!==modeVersion)return;$('feed-state').textContent=e.message;$('results').hidden=true;revision='';$('start').disabled=true;$('pause').disabled=true;}
   finally{pollBusy=false;}
 }

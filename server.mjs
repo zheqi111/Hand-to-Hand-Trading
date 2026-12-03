@@ -100,8 +100,8 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(body);
   }catch(error){if(error instanceof RequestError)return json(error.status,{error:error.message});json(500,{error:'Unable to read or save local data. Check the server and try again.'});}
  });
- server.on('listening',()=>paper.start());
- server.on('close',()=>paper.stop());
+ server.on('listening',()=>{paper.start();outlook.start();});
+ server.on('close',()=>{paper.stop();outlook.stop();});
  return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

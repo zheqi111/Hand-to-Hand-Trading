@@ -1,5 +1,6 @@
 // The OPRA WebSocket uses MessagePack for both client and server messages.
 export async function connectQuotes(id,onQuote,onDisconnect,dependencies={}) {
+  const contracts=Array.isArray(id)?id:[id];
   const env = dependencies.env ?? process.env;
   const now = dependencies.now ?? Date.now;
   const [{default:Socket},codec] = dependencies.modules ?? await Promise.all([import('ws'),import('@msgpack/msgpack')]);
@@ -21,13 +22,13 @@ export async function connectQuotes(id,onQuote,onDisconnect,dependencies={}) {
       for (const msg of codec.decode(data)) {
         if (msg.T === 'error') {fail();return;}
         if (msg.T === 'success' && msg.msg === 'authenticated') {
-          send({action:'subscribe',quotes:[id]});
-        } else if (msg.T === 'subscription' && msg.quotes?.includes(id)) {
+          send({action:'subscribe',quotes:contracts});
+        } else if (msg.T === 'subscription' && contracts.every(contract=>msg.quotes?.includes(contract))) {
           clearTimeout(authTimer);
-        } else if (msg.T === 'q' && msg.S === id && msg.bp>0 && msg.ap>=msg.bp) {
+        } else if (msg.T === 'q' && contracts.includes(msg.S) && msg.bp>0 && msg.ap>=msg.bp) {
           const time = msg.t instanceof Date ? msg.t.toISOString() : msg.t;
           const at = now(), age = at-Date.parse(time);
-          if (age>=0 && age<60000) onQuote({id,time,bid:msg.bp,ask:msg.ap,at:new Date(at).toISOString()});
+          if (age>=0 && age<60000) onQuote({id:msg.S,time,bid:msg.bp,ask:msg.ap,at:new Date(at).toISOString()});
         }
       }
     } catch {fail();}
