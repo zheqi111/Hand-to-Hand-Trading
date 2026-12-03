@@ -73,6 +73,7 @@ export function validateTape(tape) {
             !Number.isFinite(repair.volume) || repair.volume < 0 || (repair.vwap != null && !validPrice(repair.vwap))) fail('invalid repaired candle.');
       }
     }
+    if (f.reviewPremiumTargets != null && typeof f.reviewPremiumTargets !== 'boolean') fail('invalid premium review flag.');
     if (f.entryRiskChecked != null && typeof f.entryRiskChecked !== 'boolean') fail('invalid entry risk policy flag.');
     if (f.entriesPaused != null && typeof f.entriesPaused !== 'boolean') fail('invalid pause state.');
     if (f.cancelBefore != null && (!Number.isFinite(f.cancelBefore) || f.cancelBefore < 0)) fail('invalid pause timestamp.');
@@ -213,6 +214,33 @@ function setup(s, f, x, model, adaptive) {
   if (score < threshold) return possible('Trend strength is below the threshold for this setup and GEX regime.');
   return {label:'Good setup', side, key, strategy, score, threshold, why:strategy + ' confirmed by price, RSI, VWAP and the dark-pool level.'};
 }
+// Compare the proposed exit bid to bids actually observed on this exact contract.
+function premiumReview(s,x,frame,quote,requested) {
+  const minutesLeft=s.end-marketTime(stamp(frame.at)).minute;
+  const volumeBars=s.bars.slice(-21,-1);
+  if (s.missingFrom!=null || volumeBars.length<20 || minutesLeft<20 || !quote) return null;
+  const averageVolume=mean(volumeBars.map(b=>b.volume));
+  if (averageVolume<=0) return null;
+  const relativeVolume=frame.bar.volume/averageVolume;
+  if (relativeVolume<1.15 || x.efficiency<0.55) return null;
+  const bids=s.quoteWindow.map(row=>row.get(quote.id));
+  // A missing minute or repeated exchange timestamp cannot confirm a rebound.
+  const last=bids.at(-1),previous=bids.at(-2);
+  if (!last || !previous || !(previous.bid<last.bid && last.bid<quote.bid) ||
+      !(previous.time<last.time && last.time<stamp(quote.time))) return null;
+  const earlier=bids.slice(0,-2).filter(Boolean);
+  const distinct=new Map(earlier.map(q=>[q.time,q.bid]));
+  const history=[...distinct.values()];
+  for (const pct of [...new Set([Math.max(100,requested),Math.max(50,requested)])]) {
+    const stretch=pct>=100, thresholdBid=Math.ceil(quote.ask*(100+pct)-1e-8)/100;
+    if (history.length<(stretch?20:10) || minutesLeft<(stretch?40:20) ||
+        relativeVolume<(stretch?1.5:1.15) || x.efficiency<(stretch?0.7:0.55)) continue;
+    const touches=history.filter(bid=>bid>=thresholdBid).length;
+    if (touches>=(stretch?3:2)) return {pct,contract:quote.id,ask:quote.ask,thresholdBid,minutesLeft,
+      relativeVolume,efficiency:x.efficiency,samples:history.length,touches,priorHighBid:Math.max(...history)};
+  }
+  return null;
+}
 function plannedLoss(q,rules) {
   const premiumLoss=Math.max(q.ask*rules.stop/100,q.ask-q.bid)*100;
   return Math.ceil((premiumLoss+2*rules.fee)*100-1e-8)/100;
@@ -222,7 +250,7 @@ function entryBlock(q,equity,budget,rules,checkRisk) {
   if (checkRisk && plannedLoss(q,rules)>budget+1e-8) return 'Planned loss including fees exceeds the available daily loss budget.';
   return null;
 }
-export const currentSpread = 0.15, trialSpread = 0.08;
+export const currentSpread = 0.15, wideSpread = 0.20;
 function withinSpread(q,cap) {
   return q.ask-q.bid <= q.ask*cap+1e-10;
 }
@@ -238,7 +266,8 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
         !Number.isSafeInteger(s?.count) || s.count < 0 || !Number.isFinite(s.reward) || Math.abs(s.reward) > s.count * 0.5)) {
     throw new Error('Invalid opening learning history.');
   }
-  const spreadCap=options.tightSpread ? trialSpread : currentSpread;
+  const spreadCap=options.spreadCap ?? (options.tightSpread ? 0.08 : currentSpread);
+  if (![0.08,currentSpread,wideSpread].includes(spreadCap)) throw new Error('Unsupported paper spread cap.');
   const rules = rulesFor(settings), model = structuredClone(seed);
   const openingHistory = structuredClone(options.openingSeed ?? tape.openingSeed ?? {});
   for (const [key,v] of Object.entries(openingHistory)) {
@@ -305,7 +334,7 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
         unresolved.push({...position,why:'No closing bid. Premium remains reserved.'});
         reserved += position.entry*100 + rules.fee;
       }
-      s = newDay(clock.day); days.push(s); s.locked = false; dayStart = net;
+      s = newDay(clock.day); s.quoteWindow=[]; days.push(s); s.locked = false; dayStart = net;
       position = null; pending = null; cooldown = 0;
       previousTime = barTime - (clock.minute-570+1)*MINUTE;
       external = {capital:initialCapital,dayNet:0,locked:false};
@@ -323,6 +352,10 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
     // Replay may evaluate today's policy. Continued journals preserve each recorded decision.
     const checkRisk=!options.continueRecorded || f.entryRiskChecked===true;
     const budget=Math.max(0,Math.min(rules.dailyLoss,rules.dailyLoss+s.dailyPnl));
+    const reviewTargets=!options.continueRecorded || f.reviewPremiumTargets===true;
+    const requiresReview=reviewTargets && rules.target>=50;
+    let review=null;
+    if (gap) s.quoteWindow=[];
     let signal = setup(s,f,x,model,adaptive);
     const barFresh = at-(barTime+MINUTE) < MINUTE && marketTime(at).minute < s.end;
     if (!usable || !barFresh || !f.bar.volume || minute >= s.end-5) {
@@ -357,27 +390,46 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
       else if (signal.key !== pending.key) reject = 'Strategy, direction or GEX regime changed before entry.';
       else if (!q || !fresh(q.time,at,1) || q.bid <= 0 || !withinSpread(q,spreadCap) ||
           stamp(q.time)<=pending.decided || at-pending.decided >= 2*MINUTE) reject = 'No eligible next quote for the selected contract.';
-      else reject=entryBlock(q,equity,budget,rules,checkRisk);
+      else {
+        reject=entryBlock(q,equity,budget,rules,checkRisk);
+        if (!reject && reviewTargets) review=premiumReview(s,x,f,q,rules.target);
+        if (!reject && requiresReview && (!pending.review || !review)) reject='Premium target evidence did not confirm at both quotes.';
+      }
       if (reject) {
         cancellations.push({...pending,time:f.at,reason:reject});
         signal = {label:'Potential',why:'Entry cancelled. '+reject};
       } else {
-        position = {...pending,entry:q.ask,entryTime:q.time,entrySeenAt:f.at,threshold:signal.threshold,
+        position = {...pending,...(reviewTargets?{review}:{}),entry:q.ask,entryTime:q.time,entrySeenAt:f.at,threshold:signal.threshold,
           score:signal.score,...(checkRisk?{plannedLoss:plannedLoss(q,rules),riskBudget:budget}:{}),stopBid:q.ask*(1-rules.stop/100),targetBid:q.ask*(1+rules.target/100),lastBid:q.bid,lastBidTime:q.time};
         signal = {label:'Paper entry',why:'Full setup reconfirmed at the next eligible ask.'};
       }
       pending = null;
     } else if (signal.label === 'Good setup') {
       const quotes=entryQuotes(f,tape.symbol,s.day,signal.side,at,spreadCap);
-      const q=checkRisk ? quotes.find(quote=>!entryBlock(quote,equity,budget,rules,true)) : quotes[0];
-      const unavailable=!quotes.length ? 'Waiting for a liquid quote.' :
-        at<cooldown ? 'Post-exit cooldown.' : entryBlock(q || quotes[0],equity,budget,rules,checkRisk);
+      const affordable=checkRisk?quotes.filter(q=>!entryBlock(q,equity,budget,rules,true)):quotes;
+      let q=affordable[0];
+      if (at>=cooldown && q && reviewTargets) {
+        if (requiresReview) {
+          q=affordable.find(candidate=>{
+            review=premiumReview(s,x,f,candidate,rules.target);
+            return review!==null;
+          });
+        } else review=premiumReview(s,x,f,q,rules.target);
+      }
+      const unavailable=!quotes.length ? 'Waiting for a liquid quote.' : at<cooldown ? 'Post-exit cooldown.' :
+        !affordable.length ? entryBlock(quotes[0],equity,budget,rules,checkRisk) :
+        !q ? 'Premium target needs stronger trend, volume, a rising contract bid and prior bids at the target.' : null;
       if (unavailable) {
         signal={label:'Potential',why:unavailable};
-      } else pending = {id:q.id,side:signal.side,strategy:signal.strategy,key:signal.key,decided:at,threshold:signal.threshold};
+      } else pending = {id:q.id,...(review?{review}:{}),side:signal.side,strategy:signal.strategy,key:signal.key,decided:at,threshold:signal.threshold};
     }
     markAccount();
-    points.push({time:f.bar.time,observedAt:f.at,close:f.bar.close,rsi:x.rsi,vwap:x.vwap,anchor,label:signal.label,why:signal.why,
+    const quoteMinute=new Map();
+    for (const q of f.quotes) if (q.bid>0 && fresh(q.time,at,1) && barFresh)
+      quoteMinute.set(q.id,{bid:q.bid,time:stamp(q.time)});
+    s.quoteWindow.push(quoteMinute);
+    if (s.quoteWindow.length>30) s.quoteWindow.shift();
+    points.push({...(review?{review}:{}),time:f.bar.time,observedAt:f.at,close:f.bar.close,rsi:x.rsi,vwap:x.vwap,anchor,label:signal.label,why:signal.why,
       side:signal.side??position?.side??0,opening:s.opening,style:s.style,recovery:s.recovery,locked:s.locked,
       gex:f.gex && fresh(f.gex.time,at,30) ? f.gex.net : null,pool:f.pool && fresh(f.pool.time,at,5) ? f.pool.level : null});
   }

@@ -39,20 +39,64 @@ test('spread trial rechecks the exact fill and monitors two different held contr
   const options={now:()=>ts,feed,subscribe:async(ids,cb)=>{subscribed=ids;emit=cb;return ()=>{};}};
   const runner=paperRunner(root,async()=>[],options),id='SPY-2026-11-16';
   try {
+    // Version two's wider arm takes the nearer contract. The baseline picks the tighter alternative.
+    for (const frame of [decision,fill]) frame.quotes.find(q=>q.id===controlId).bid=1.62;
     await runner.control({enabled:true,symbol:'SPY',rules:{}});await runner.poll();
     assert.deepEqual(subscribed,[controlId,trialId].sort());
     await runner.control({enabled:false});
     ts+=4000;let at=new Date(ts).toISOString();
-    emit({id:controlId,time:at,at,bid:1.65,ask:1.72});await runner.quotePoll();
+    emit({id:trialId,time:at,at,bid:1.65,ask:1.72});await runner.quotePoll();
     assert.equal((await runner.session(id)).checkpoint.position,null);
-    assert.equal((await runner.session(id)).spreadTrial.position.id,trialId);
+    assert.equal((await runner.session(id)).spreadTrial.position.id,controlId);
     await assert.rejects(runner.control({enabled:true,symbol:'QQQ',rules:{}}),/open position/);
-    ts+=4000;at=new Date(ts).toISOString();emit({id:trialId,time:at,at,bid:2.55,ask:2.60});await runner.quotePoll();
+    ts+=4000;at=new Date(ts).toISOString();emit({id:controlId,time:at,at,bid:2.55,ask:2.60});await runner.quotePoll();
     const restored=paperRunner(root,async()=>[],options);
     const card=await restored.spreadResults();
-    assert.deepEqual(card.rows.map(r=>[r.policy,r.count,r.wins,r.open]),[['15% current',1,0,0],['8% trial',1,1,0]]);
+    assert.deepEqual(card.rows.map(r=>[r.policy,r.count,r.wins,r.open]),[['15% current',1,0,0],['20% trial',1,1,0]]);
     assert.equal((await restored.session(id)).quoteEvents.length,2);
   } finally {runner.stop();}
+});
+
+test('large premium targets require contract-specific evidence at decision and fill while ordinary exits retain their target',()=>{
+  const data=firstSession();
+  data.frames=data.frames.slice(0,37);
+  for (const [i,f] of data.frames.entries()) {
+    const close=510+i/10;
+    Object.assign(f.bar,{open:close-0.05,high:close,low:close-0.05,close,vwap:close,volume:i>=35?180:100});
+    f.pool.level=close-0.20;f.entriesPaused=i<35;
+    const q=f.quotes.find(q=>q.id.includes('C'));f.quotes=[q];
+    q.bid=[1.70,1.75,1.80,1.85][i-33]??4.30;q.ask=i>=33?2:4.40;
+  }
+  const run=target=>simulate(data,{target});
+  const reviewed=run(100).position;
+  assert.equal(reviewed.review.pct,100);assert.equal(reviewed.review.thresholdBid,4);
+  assert.ok(reviewed.review.samples>=20);assert.equal(reviewed.targetBid,4);
+  assert.equal(run(25).position.review.pct,100);assert.equal(run(25).position.targetBid,2.5);
+  data.frames.at(-1).quotes[0].ask=2.18;data.frames.at(-1).quotes[0].bid=1.95;
+  assert.equal(run(100).position,null);assert.match(run(100).cancellations.at(-1).reason,/evidence/);
+  for (const f of data.frames.slice(0,33)){f.quotes[0].ask=3.5;f.quotes[0].bid=3.4;}
+  assert.equal(run(50).position.review.pct,50);assert.equal(run(100).position,null);
+  for (const f of data.frames.slice(0,33)) f.quotes[0].id=f.quotes[0].id.slice(0,-8)+'00540000';
+  assert.equal(run(50).position,null);assert.equal(run(25).position.review,null);
+  const original=simulate(data,{target:100},{},true,true,{continueRecorded:true});
+  assert.equal(original.position.id,reviewed.id);
+  assert.equal(original.position.review,undefined);
+});
+
+test('20% spread cap is inclusive and rechecked before entry, and archived 8% sessions keep their own challenger',async t=>{
+  const data=entryTape(), q=simulate(data).position.id;
+  for (const f of data.frames.slice(-2)) {const quote=f.quotes.find(item=>item.id===q);quote.ask=2;quote.bid=1.60;}
+  const wide=()=>simulate(data,{}, {},true,true,{spreadCap:0.20});
+  assert.equal(wide().position.id,q);assert.equal(simulate(data).position,null);
+  data.frames.at(-1).quotes.find(item=>item.id===q).bid=1.59;
+  assert.equal(wide().position,null);assert.match(wide().cancellations.at(-1).reason,/eligible next quote/);
+  const root=await mkdtemp(join(tmpdir(),'hth-old-trial-'));t.after(()=>rm(root,{recursive:true,force:true}));
+  const dir=join(root,'paper');await mkdir(dir);
+  const run=simulate(data);const archive={...data,rules:run.rules,engineVersion:2,spreadTrialVersion:1,
+    checkpoint:{position:null,summary:run.summary},spreadTrial:{position:null,summary:run.summary}};
+  await writeFile(join(dir,'SPY-2026-11-16.json'),JSON.stringify(archive));
+  const rows=(await paperRunner(root,async()=>[]).spreadResults()).rows;
+  assert.deepEqual(rows.map(r=>[r.challenger,r.policy]),[['8%','15% current'],['8%','8% trial']]);
 });
 
 test('fills recheck RSI, learned threshold and GEX and explain cancellations',()=>{

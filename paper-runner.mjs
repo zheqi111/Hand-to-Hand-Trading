@@ -3,7 +3,7 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {makeFeed} from './paper-feed.mjs';
 import {connectQuotes} from './paper-stream.mjs';
-import {marketTime, rulesFor, simulate, sessionScore} from './public/paper-engine.js';
+import {marketTime, rulesFor, simulate, sessionScore, wideSpread} from './public/paper-engine.js';
 
 async function read(path) {
   try {return JSON.parse(await readFile(path,'utf8'));}
@@ -90,8 +90,8 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
   async function persist(id,tape) {
     const {trades,model,openingHistory,position,pending,summary,days,account}=simulate(tape,tape.rules,tape.seed,true,true,{continueRecorded:true});
     tape.checkpoint={trades,model,openingHistory,position,pending,summary,days,account};
-    if (tape.spreadTrialVersion===1) {
-      const trial=simulate(tape,tape.rules,tape.seed,true,true,{tightSpread:true});
+    if ([1,2].includes(tape.spreadTrialVersion)) {
+      const trial=simulate(tape,tape.rules,tape.seed,true,true,{spreadCap:tape.spreadTrialVersion===1?0.08:wideSpread,continueRecorded:true});
       tape.spreadTrial={position:trial.position,pending:trial.pending,trades:trial.trades,summary:trial.summary,
         unpriced:trial.unresolved.length,account:trial.account};
     }
@@ -162,13 +162,13 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
         if (version!==generation || stopped) return;
         await flushQuotes();
         if (!result.frames.length) {if(result.status!=='Awaiting next completed candle')status=result.status;return;}
-        const tape=await session(id) ?? {engineVersion:2,spreadTrialVersion:1,symbol,source:'Forward paper | Alpaca SIP and OPRA / Unusual Whales',
+        const tape=await session(id) ?? {engineVersion:2,spreadTrialVersion:2,symbol,source:'Forward paper | Alpaca SIP and OPRA / Unusual Whales',
           rules,...await openingSeed(symbol,rules,day),frames:[],quoteEvents:[]};
         const account=await accountFor(id,rules);
         const known=new Set(tape.frames.flatMap(f=>[f.bar.time,...(f.repairs??[]).map(b=>b.time)]).map(Date.parse));
         for (const frame of result.frames) {
           const repairs=frame.repairs?.filter(b=>!known.has(Date.parse(b.time)));
-          tape.frames.push({...frame,repairs,account,entryRiskChecked:true,entriesPaused:!config.enabled,cancelBefore:config.lastPausedAt??0});
+          tape.frames.push({...frame,repairs,account,reviewPremiumTargets:true,entryRiskChecked:true,entriesPaused:!config.enabled,cancelBefore:config.lastPausedAt??0});
           known.add(Date.parse(frame.bar.time));
         }
         await persist(id,tape);status=result.status;
@@ -185,9 +185,10 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     const rows=[];
     for (const id of await ids()) {
       const tape=await session(id);
-      if (tape.spreadTrialVersion!==1 || !tape.spreadTrial) continue;
-      for (const [policy,run] of [['15% current',tape.checkpoint],['8% trial',tape.spreadTrial]]) {
-        rows.push({id,policy,...run.summary,open:run.position?1:0});
+      if (![1,2].includes(tape.spreadTrialVersion) || !tape.spreadTrial) continue;
+      const challenger=tape.spreadTrialVersion===1?'8%':'20%';
+      for (const [policy,run] of [['15% current',tape.checkpoint],[challenger+' trial',tape.spreadTrial]]) {
+        rows.push({id,challenger,policy,...run.summary,open:run.position?1:0});
       }
     }
     return {rows};

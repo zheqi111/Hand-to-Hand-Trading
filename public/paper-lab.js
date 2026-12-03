@@ -1,4 +1,4 @@
-import {simulate,rulesFor,marketTime,walkForward,sessionScore} from './paper-engine.js';
+import {simulate,rulesFor,marketTime,walkForward,sessionScore,wideSpread} from './paper-engine.js';
 import {sampleTape} from './paper-sample.js';
 const $ = id=>document.getElementById(id);
 const usd = n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
@@ -44,6 +44,13 @@ function inspect() {
   $('clock').textContent=et(point.observedAt)+' ET'; $('signal').textContent=point.label;
   $('why').textContent=point.why;
   const facts=[['Candle close',usd(bar.close)],['RSI 14',num(point.rsi)],[point.anchor,point.vwap==null?'Unavailable':usd(point.vwap)],['Dark-pool level',point.pool==null?'Unavailable':usd(point.pool)],['Net GEX',point.gex==null?'Unavailable':Intl.NumberFormat('en',{notation:'compact'}).format(point.gex)],['Opening review',point.opening],['Data recovery',point.recovery||'None']];
+  if (point.review) {
+    const r=point.review;
+    facts.push(['Conditional premium scenario',r.pct+'% gross on '+r.contract],
+      ['Required exit bid',usd(r.thresholdBid)+' from a '+usd(r.ask)+' ask'],
+      ['Earlier contract bids',r.touches+' of '+r.samples+' at or above target, high '+usd(r.priorHighBid)],
+      ['Confirmation',r.relativeVolume.toFixed(2)+'x preceding volume, trend efficiency '+percent(r.efficiency)+', '+r.minutesLeft+' min left']);
+  }
   $('evidence').replaceChildren(...facts.flatMap(([k,v])=>[make('dt',k),make('dd',v)]));
   draw(end);
 }
@@ -112,13 +119,13 @@ function journal(){
   $('score-controls').hidden=view!=='scorecard';
   showAccount();
   if(view==='trades'){
-    columns(['Exit time, ET','Contract','Setup','Entry ask','Planned loss / budget','Exit bid','Exit reason','Net P&L']);
+    columns(['Exit time, ET','Contract','Setup','Entry ask','Planned loss / budget','Reviewed premium scenario','Exit bid','Exit reason','Net P&L']);
     $('detail').textContent='One contract per fill. P&L includes the bid/ask spread and '+usd(result.rules.fee)+' per side.';
     for(const t of [...result.trades].reverse()){
       const day=marketTime(Date.parse(t.exitTime)).day;
       const jump=make('button',day.slice(5)+' · '+et(t.exitTime));
       jump.onclick=()=>{ $('day').value=day;setDay();const j=segment.findLastIndex(i=>Date.parse(tape.frames[i].at)<=Date.parse(t.exitSeenAt));if(j>=0){$('cursor').value=j;inspect();$('chart').scrollIntoView({block:'center'});}};
-      const pnl=make('span',usd(t.pnl));tone(pnl,t.pnl);rows.push(cells([jump,t.id,t.strategy,usd(t.entry),t.plannedLoss==null?'Not recorded':usd(t.plannedLoss)+' / '+usd(t.riskBudget),usd(t.exit),t.reason,pnl]));
+      const pnl=make('span',usd(t.pnl));tone(pnl,t.pnl);rows.push(cells([jump,t.id,t.strategy,usd(t.entry),t.plannedLoss==null?'Not recorded':usd(t.plannedLoss)+' / '+usd(t.riskBudget),t.review?t.review.pct+'% gross / bid '+usd(t.review.thresholdBid):'None',usd(t.exit),t.reason,pnl]));
     }
   }else if(view==='cancelled'){
     columns(['Cancelled at ET','Contract','Setup','Reason']);
@@ -128,15 +135,16 @@ function journal(){
     columns(['Session','Paper policy','Closed trades','Win rate','Net P&L','Average trade','Drawdown','Open']);
     $('detail').textContent=live?'All forward sessions collected since the trial began. Each pair starts with the same account and learning history. The totals show the worst individual session drawdown.':
       'Replay comparison on the selected tape. Each policy uses the same recorded observations. Older tapes may lack intraminute quotes for alternative contracts.';
-    const comparison=live ? spreadRows : [result,simulate(tape,result.rules,openingModel,true,true,{tightSpread:true})]
-      .map((run,i)=>({id:'Replay',policy:i?'8% trial':'15% current',...run.summary,open:run.position?1:0}));
+    const comparison=live ? spreadRows : [result,simulate(tape,result.rules,openingModel,true,true,{spreadCap:wideSpread})]
+      .map((run,i)=>({id:'Replay',policy:i?'20% trial':'15% current',...run.summary,open:run.position?1:0}));
     const totals=[];
     if (live && comparison.length) {
-      for (const policy of ['15% current','8% trial']) {
-        const paired=comparison.filter(row=>row.policy===policy);
+      for (const key of new Set(comparison.map(row=>row.challenger+' / '+row.policy))) {
+        const [challenger,policy]=key.split(' / ');
+        const paired=comparison.filter(row=>row.challenger===challenger && row.policy===policy);
         const sum=key=>paired.reduce((total,row)=>total+row[key],0);
         const count=sum('count'),net=sum('net');
-        totals.push({id:'All sessions',policy,count,winRate:count?sum('wins')/count:null,net,
+        totals.push({id:'15% vs '+challenger+' total',policy,count,winRate:count?sum('wins')/count:null,net,
           expectancy:count?net/count:null,drawdown:paired.reduce((worst,row)=>Math.max(worst,row.drawdown),0),open:sum('open')});
       }
     }
@@ -172,7 +180,7 @@ function journal(){
   if(!rows.length){const empty={spread:'Forward comparison begins with the first new session recorded after installation.',trades:'No paper positions have closed.',cancelled:'No cancelled entries.',scorecard:'No sessions match these filters.'};const tr=cells([empty[view]??'No closed examples yet.']);tr.firstChild.colSpan=7;rows.push(tr);}
   $('rows').replaceChildren(...rows);
   const pos=result.position;const open=pos?'Open at last observation: '+pos.id+' · Entry '+usd(pos.entry)+' · Stop bid '+usd(pos.stopBid)+' · Target bid '+usd(pos.targetBid)+'.':'';
-  $('open-position').textContent=[open,result.unresolved.length?result.unresolved.length+' earlier positions lack a closing quote and are excluded from realized P&L.':''].filter(Boolean).join(' ');
+  $('open-position').textContent=[open,pos?.review?'Reviewed '+pos.review.pct+'% gross premium scenario at an exit bid of '+usd(pos.review.thresholdBid)+'.':'',result.unresolved.length?result.unresolved.length+' earlier positions lack a closing quote and are excluded from realized P&L.':''].filter(Boolean).join(' ');
 }
 function download(value,name){
   const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:'application/json'}));

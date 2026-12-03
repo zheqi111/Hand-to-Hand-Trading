@@ -90,7 +90,10 @@ try{
   assert.ok(Number(await page.locator('#count').textContent())>0);
   await page.getByRole('button',{name:'Spread trial'}).click();
   assert.match(await page.locator('#rows').innerText(),/15% current/);
-  assert.match(await page.locator('#rows').innerText(),/8% trial/);
+  assert.match(await page.locator('#rows').innerText(),/20% trial/);
+  await page.locator('#target').fill('100');
+  await page.getByRole('button',{name:'Run replay'}).click();
+  assert.equal(await page.locator('#count').textContent(),'0');
   assert.deepEqual(errors,[]);
   console.log('Browser passed registration, hosted checkout and portal redirects, email reset, login and synthetic replay.');
 }finally{
