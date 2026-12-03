@@ -27,8 +27,9 @@ try {
   await app.locator('#months').selectOption('3');
   await app.locator('#track-table tbody tr').first().waitFor();
   await page.getByRole('link',{name:'Plans',exact:true}).click();
-  assert.match(await app.locator('body').innerText(),/7\.99/);
-  assert.match(await app.locator('body').innerText(),/26\.99/);
+  await app.getByRole('heading',{name:'Membership and billing',level:1,exact:true}).waitFor();
+  assert.match(await app.getByRole('region',{name:'Long-term stock research',exact:true}).innerText(),/\$7\.99 USD per month/);
+  assert.match(await app.getByRole('region',{name:'Full membership',exact:true}).innerText(),/\$26\.99 USD per month/);
   await app.getByRole('link',{name:'Open the stock portfolio'}).click();
   await app.locator('#allocation table').waitFor();
   assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
