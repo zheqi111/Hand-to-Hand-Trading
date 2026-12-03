@@ -1,0 +1,82 @@
+import {allocateBasket,budgetCents} from './stock-allocation.js';
+
+const el=id=>document.getElementById(id);
+const usd=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
+const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
+let state={},ticket=0,working=false;
+function describe(stocks,host) {
+  host.replaceChildren();
+  for (const s of stocks) {
+    const details=document.createElement('details');
+    details.append(node('summary',s.symbol+' · '+s.name+' · '+s.direction),node('p',s.thesis),node('h4','Downside case'),node('p',s.risk));
+    for (const src of s.sources) {
+      const link=node('a',src.title);link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';
+      details.append(link,document.createTextNode(' '));
+    }
+    host.append(details);
+  }
+}
+function allocate() {
+  const host=el('allocation'),status=el('allocation-status');
+  host.replaceChildren();status.textContent='';
+  if (!state.published || !el('budget').value.trim()) return;
+  try {
+    const budget=budgetCents(el('budget').value),mode=el('mode').value;
+    const {rows,cash,reason}=allocateBasket(state.published,budget,mode,state.quotes);
+    status.textContent=(reason?reason+' ':'')+'Allocated '+usd(budget-cash)+' · Cash remaining '+usd(cash)+'.';
+    if (!rows.length) return;
+    const table=document.createElement('table'),head=table.createTHead().insertRow();
+    for (const name of (mode==='whole'?['Stock','Shares','Reference price','Amount']:['Stock','Amount']))
+      head.append(node('th',name));
+    const body=table.createTBody();
+    for (const r of rows) {
+      const row=body.insertRow();row.append(node('th',r.stock.symbol));
+      if (mode==='whole') row.append(node('td',r.shares===null?'Unavailable':String(r.shares)),
+        node('td',r.priceCents?usd(r.priceCents)+' · '+new Date(r.at).toLocaleString():'Price unavailable'));
+      row.append(node('td',usd(r.amount)));
+    }
+    host.append(table,node('p',mode==='whole'?'Estimated using the latest available Alpaca IEX trade within four days. Missing prices, rounding and shares above their target budget leave cash unallocated.':'Dollar targets assume your brokerage supports fractional purchases. Your budget stays in this browser.'));
+  } catch(error) {status.textContent=error.message;}
+}
+async function request(months,action='',body) {
+  const options=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
+  const res=await fetch('/api/outlook/basket'+action+'?months='+months,options),data=await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Portfolio unavailable.'),{status:res.status});
+  return data;
+}
+async function load() {
+  const version=++ticket;
+  state={};el('status').textContent='Loading research…';el('access').hidden=true;el('sizing').hidden=el('review').hidden=true;
+  el('admin-status').textContent='';
+  try {
+    const result=await request(el('months').value);
+    if (version!==ticket) return;
+    state=result;const basket=state.published,admin=Object.hasOwn(state,'draft');
+    el('status').textContent=basket?'Published research as of '+basket.asOf.slice(0,10)+' · '+basket.months+' month outlook.':'No reviewed stock basket has been published for this horizon yet.';
+    el('sizing').hidden=!basket;
+    if (basket){describe(basket.stocks,el('research'));allocate();}
+    el('review').hidden=!admin;
+    if (admin){
+      el('universe').textContent=Object.entries(state.candidates).map(([s,name])=>s+' · '+name).join(', ');
+      el('generate').disabled=!state.canGenerate;
+      el('admin-status').textContent=state.canGenerate?'':'Configure the server’s research provider to generate a basket.';
+      el('publish').hidden=!state.draft;el('withdraw').hidden=!basket;
+      const draft=el('draft');describe(state.draft?.stocks || [],draft);
+      if (state.draft) draft.prepend(node('h3','Draft for review'));
+    }
+  } catch(error) {if(version===ticket){el('status').textContent=error.message;el('access').hidden=![401,403].includes(error.status);}}
+}
+async function review(action) {
+  if (working) return;
+  working=true;el('months').disabled=true;
+  for (const id of ['generate','publish','withdraw']) el(id).disabled=true;
+  const body=action==='generate'?{symbols:el('symbols').value.split(',')}:{id:(action==='publish'?state.draft:state.published).id};
+  el('admin-status').textContent=action==='generate'?'The long-term agent is researching the selected companies…':'Saving review…';
+  try {await request(el('months').value,'/'+action,body);await load();}
+  catch(error){el('admin-status').textContent=error.message;}
+  finally {working=false;el('months').disabled=false;el('generate').disabled=!state.canGenerate;el('publish').disabled=el('withdraw').disabled=false;}
+}
+el('months').onchange=load;el('mode').onchange=allocate;el('budget').oninput=allocate;
+el('budget-form').onsubmit=e=>{e.preventDefault();allocate();};
+for (const id of ['generate','publish','withdraw']) el(id).onclick=()=>review(id);
+load();

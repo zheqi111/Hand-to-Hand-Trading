@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Long-term stock portfolio | Hand to Hand</title>
+  <link rel="stylesheet" href="/paper-lab.css"><link rel="stylesheet" href="/outlook.css">
+</head><body>
+<header><div class="top"><a class="brand" href="/">Hand to Hand</a><a class="workspace" href="/billing">Membership and billing</a></div></header>
+<main class="outlook-page portfolio-page">
+  <p><a href="/research/long-term">← Long-term outlooks</a></p>
+  <h1>Long-term stock portfolio</h1>
+  <p>Enter the cash you want to allocate. The model divides it equally among stocks with a positive reviewed outlook for your horizon.</p>
+  <div class="controls"><label>Research horizon<select id="months"><option value="3">3 months</option><option value="6">6 months</option><option value="12" selected>12 months</option></select></label></div>
+  <p id="status" role="status">Loading research…</p>
+  <p id="access" hidden><a href="/billing">View plans or sign in</a></p>
+  <section id="sizing" hidden aria-label="Portfolio estimate">
+    <form id="budget-form" class="controls">
+      <label>Available cash in USD<input id="budget" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2500.00" required></label>
+      <label>Allocation method<select id="mode"><option value="dollars">Dollar amounts</option><option value="whole">Whole shares</option></select></label>
+      <button type="submit" class="primary">Calculate allocation</button>
+    </form>
+    <p id="allocation-status" role="status"></p>
+    <div id="allocation" class="portfolio-scroll"></div>
+    <section id="research" aria-label="Stock research"></section>
+  </section>
+  <section id="review" class="outlook-review" hidden aria-label="Administrator review">
+    <h2>Review a stock basket</h2>
+    <p>Research two to eight stocks. Each ticker runs a cited news search and a separate outlook analysis. Members see the basket after publication.</p>
+    <label>Tickers, separated by commas<input id="symbols" value="MSFT, JPM, JNJ, CAT, PG, XOM"></label>
+    <details><summary>Supported stocks</summary><p id="universe"></p></details>
+    <button id="generate">Research basket</button>
+    <div id="draft"></div>
+    <button id="publish" hidden>Publish reviewed basket</button><button id="withdraw" hidden>Withdraw published basket</button>
+    <p id="admin-status" role="status"></p>
+  </section>
+</main><script type="module" src="/stock-portfolio.js"></script></body></html>

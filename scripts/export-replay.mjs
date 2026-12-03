@@ -10,6 +10,8 @@ const inline = [engine,sample,lab].map(code=>code
   .replace(/^export /gm,'')).join('\n');
 if (/^import /m.test(inline)) throw new Error('The offline replay has a new external dependency.');
 const html = page
+  .replace('<link rel="stylesheet" href="/outlook.css">','')
+  .replace('<!-- trading horizons -->','')
   .replace('<link rel="stylesheet" href="/paper-lab.css">',()=>'<style>'+css+'</style>')
   .replace('<script type="module" src="/paper-lab.js"></script>',()=>'<script type="module">\n'+inline+'\n</script>')
   .replace('Research workspace</span>','Offline replay</span>')

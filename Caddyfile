@@ -1,0 +1,5 @@
+{$PUBLIC_ORIGIN} {
+    reverse_proxy app:5173 {
+        header_up X-Real-IP {remote_host}
+    }
+}

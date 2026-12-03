@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101518"><title>Long-term news outlook | Hand to Hand Trading</title>
+  <link rel="stylesheet" href="/paper-lab.css"><link rel="stylesheet" href="/outlook.css">
+</head>
+<body>
+<header><div class="top"><a href="/" class="brand">Hand to Hand</a><span class="crumb">Research workspace</span><a class="workspace" href="/admin">Administrator</a></div></header>
+<main class="outlook-page">
+  <!-- trading horizons -->
+  <div class="hero"><div><h1>Long-term market outlook<span>.</span></h1><p>Follow news, earnings and economic policy over the next three to twelve months.</p></div></div>
+  <p><a class="workspace" href="/research/stock-portfolio">Build a stock portfolio for your budget →</a></p>
+  <form id="selection" class="controls">
+    <label>Ticker<input id="ticker" name="symbol" value="SPY" maxlength="10" list="markets" required autocapitalize="characters" spellcheck="false"></label>
+    <datalist id="markets"><option value="SPY">S&amp;P 500</option><option value="QQQ">Nasdaq 100</option></datalist>
+    <label>Forecast horizon<select id="months" name="months"><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></label>
+    <button type="submit">View outlook</button>
+  </form>
+  <p id="status" class="message" role="status" aria-live="polite"></p>
+  <div id="access-links" hidden><a href="/#account">Member sign in</a> · <a href="/admin">Administrator sign in</a></div>
+  <section id="review" class="outlook-review" aria-label="Administrator controls" hidden>
+    <button id="generate" class="primary">Research current news</button>
+    <label>Report<select id="edition"><option value="draft">Draft for review</option><option value="published">Published outlook</option></select></label>
+    <button id="publish" hidden>Publish reviewed outlook</button><button id="withdraw" hidden>Withdraw publication</button>
+  </section>
+  <article id="report" hidden aria-label="Market outlook"></article>
+</main>
+<script type="module" src="/news-outlook.js"></script>
+</body>
+</html>
