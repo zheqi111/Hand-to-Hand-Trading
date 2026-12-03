@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hand to Hand Trading | Interactive demo</title>
+<style>html,body{height:100%;margin:0;background:#0d1112}iframe{width:100%;height:100%;display:block;border:0}</style></head>
+<body><iframe id="app" title="Hand to Hand research" sandbox="allow-scripts allow-downloads"></iframe>
+<script>
+const pages = /* DEMO_PAGES */ {};
+const names = {home:'Choose your strategy',basket:'Long Term',lab:'Day Trade',plans:'Membership and billing'};
+const plans = ['long_term','full'];
+const app = document.getElementById('app');
+function render() {
+  const [page,choice,anchor] = location.hash.slice(1).split('/');
+  const key = Object.hasOwn(pages,page) ? page : 'home';
+  const tier = key === 'plans' && plans.includes(choice) ? choice : '';
+  app.title = names[key];
+  document.title = names[key] + ' | Hand to Hand Trading';
+  app.srcdoc = pages[key].replace('<html lang="en">','<html lang="en" data-demo-plan="' + tier + '" data-demo-review="' + (anchor === 'review') + '">');
+}
+addEventListener('message', event => {
+  if (event.source !== app.contentWindow || event.data?.kind !== 'hth-demo') return;
+  const {page,tier,review} = event.data;
+  if (!Object.hasOwn(pages,page)) return;
+  const suffix = page === 'plans' && plans.includes(tier) ? '/' + tier + (review ? '/review' : '') : '';
+  location.hash = page + suffix;
+});
+addEventListener('hashchange', render);
+render();
+</script></body></html>

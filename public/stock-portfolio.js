@@ -1,3 +1,4 @@
+import {setActivity, nextPaint} from './agent-activity.js';
 import {allocateBasket,budgetCents,benchmarkAllocation} from './stock-allocation.js';
 
 const el=id=>document.getElementById(id);
@@ -59,12 +60,30 @@ function allocate() {
   showHistory();
   const host=el('allocation'),status=el('allocation-status');
   host.replaceChildren();status.textContent='';
-  if (!state.published || !el('budget').value.trim()) return;
+  if (!state.published) return;
+  if (!el('budget').value.trim()) {
+    setActivity('idle', 'Reviewed basket ready. Enter a budget to size your holdings.');
+    return;
+  }
   try {
     const budget=budgetCents(el('budget').value),mode=el('mode').value;
     const {rows,cash,reason}=allocateBasket(state.published,budget,mode,state.quotes);
     status.textContent=(reason?reason+' ':'')+'Allocated '+usd(budget-cash)+' · Cash remaining '+usd(cash)+'.';
-    if (!rows.length) return;
+    if (!rows.length) { setActivity('complete', reason || 'No allocation available.'); return; }
+    const chart = document.createElement('div');
+    chart.className = 'allocation-chart';
+    chart.setAttribute('aria-label', 'Budget allocation');
+    for (const [symbol, amount] of [...rows.map(row => [row.stock.symbol, row.amount]), ['Cash', cash]]) {
+      if (!amount) continue;
+      const share = amount / budget;
+      const line = document.createElement('div'), track = document.createElement('span'), fill = document.createElement('i');
+      fill.style.width = (share * 100) + '%';
+      track.append(fill);
+      line.append(node('b', symbol), track, node('span', (share * 100).toFixed(1) + '%'));
+      chart.append(line);
+    }
+    host.append(chart);
+    setActivity('complete', 'Allocation calculated · ' + rows.filter(row => row.amount > 0).length + ' stocks and ' + usd(cash) + ' in cash.');
     const table=document.createElement('table'),head=table.createTHead().insertRow();
     for (const name of (mode==='whole'?['Stock','Shares','Reference price','Amount']:['Stock','Amount']))
       head.append(node('th',name));
@@ -76,7 +95,7 @@ function allocate() {
       row.append(node('td',usd(r.amount)));
     }
     host.append(table,node('p',mode==='whole'?'Estimated using the latest available Alpaca IEX trade within four days. Unpriced allocations stay in cash. If equal targets would fund only one name, the model tries an affordable pair first.':'Dollar targets assume your brokerage supports fractional purchases. Your budget stays in this browser.'));
-  } catch(error) {status.textContent=error.message;}
+  } catch(error) {status.textContent=error.message;setActivity('error',error.message);}
 }
 async function request(months,action='',body) {
   const options=body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
@@ -86,6 +105,7 @@ async function request(months,action='',body) {
 }
 async function load() {
   const version=++ticket;
+  setActivity('running', 'Loading the reviewed basket and SPY history…');
   state={};el('track-record').hidden=true;el('research').replaceChildren();el('allocation').replaceChildren();el('allocation-status').textContent='';el('status').textContent='Loading research…';el('access').hidden=true;el('sizing').hidden=el('review').hidden=true;
   el('admin-status').textContent='';
   try {
@@ -95,6 +115,7 @@ async function load() {
     el('status').textContent=basket?'Published research as of '+basket.asOf.slice(0,10)+' · '+basket.months+' month outlook.':'No reviewed stock basket has been published for this horizon yet.';
     el('track-record').hidden=false;el('sizing').hidden=!basket && !state.history?.length;
     if (basket) describe(basket.stocks,el('research'));
+    setActivity('idle', basket ? 'Reviewed basket ready. Enter a budget to size your holdings.' : 'No reviewed basket for this horizon.');
     allocate();
     el('review').hidden=!admin;
     if (admin){
@@ -105,7 +126,7 @@ async function load() {
       const draft=el('draft');describe(state.draft?.stocks || [],draft);
       if (state.draft) draft.prepend(node('h3','Draft for review'));
     }
-  } catch(error) {if(version===ticket){el('status').textContent=error.message;el('access').hidden=![401,403].includes(error.status);}}
+  } catch(error) {if(version===ticket){setActivity('error', error.message);el('status').textContent=error.message;el('access').hidden=![401,403].includes(error.status);}}
 }
 async function review(action) {
   if (working) return;
@@ -113,11 +134,18 @@ async function review(action) {
   for (const id of ['generate','publish','withdraw']) el(id).disabled=true;
   const body=action==='generate'?{symbols:el('symbols').value.split(',')}:{id:(action==='publish'?state.draft:state.published).id};
   el('admin-status').textContent=action==='generate'?'The long-term agent is researching the selected companies…':'Saving review…';
+  setActivity('running', el('admin-status').textContent);
   try {await request(el('months').value,'/'+action,body);await load();}
-  catch(error){el('admin-status').textContent=error.message;}
+  catch(error){el('admin-status').textContent=error.message;setActivity('error',error.message);}
   finally {working=false;el('months').disabled=false;el('generate').disabled=!state.canGenerate;el('publish').disabled=el('withdraw').disabled=false;}
 }
 el('months').onchange=load;el('mode').onchange=allocate;el('budget').oninput=allocate;
-el('budget-form').onsubmit=e=>{e.preventDefault();allocate();};
+el('budget-form').onsubmit=async e=>{
+  e.preventDefault();
+  const version=ticket;
+  setActivity('running','Sizing holdings against your budget…');
+  await nextPaint();
+  if (version===ticket) allocate();
+};
 for (const id of ['generate','publish','withdraw']) el(id).onclick=()=>review(id);
 load();

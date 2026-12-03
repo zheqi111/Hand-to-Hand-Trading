@@ -1,3 +1,4 @@
+import {setActivity, nextPaint} from './agent-activity.js';
 import {simulate,rulesFor,marketTime,walkForward,sessionScore,wideSpread} from './paper-engine.js';
 import {sampleTape} from './paper-sample.js';
 const $ = id=>document.getElementById(id);
@@ -19,6 +20,9 @@ function display(data,rules,seed={},keep=false) {
   const compatible=!data.rules || Object.keys(rules).every(k=>rules[k]===rulesFor(data.rules)[k]);
   const initial=compatible ? seed : {};
   const current=simulate(data,rules,initial,true,true,{continueRecorded:keep}), fixed=simulate(data,rules,{},false);
+  renderRuns(data, initial, current, fixed, previousDay);
+}
+function renderRuns(data, initial, current, fixed, previousDay) {
   tape=data; result=current; baseline=fixed;
   openingModel=initial;walkRows=null;replayRows=null;
   const m=result.summary;
@@ -194,7 +198,56 @@ $('cursor').oninput=inspect;$('day').onchange=setDay;
 new ResizeObserver(()=>{if(!$('results').hidden && result)draw(+$('cursor').value);}).observe($('chart'));
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;journal();if(live && ['scorecard','spread'].includes(view))void liveData();};
 function replay(){try{display(selectedTape,sampleRules(),selectedTape.seed??{});say('');}catch(e){say(e.message);}}
-$('run').onclick=replay;
+let replayVersion = 0;
+function stopReplay() {
+  replayVersion++;
+  $('run').disabled = false;
+}
+async function runReplay() {
+  const version = ++replayVersion;
+  $('run').disabled = true;
+  try {
+    const data = selectedTape, rules = sampleRules();
+    const initial = !data.rules || Object.keys(rules).every(k => rules[k] === rulesFor(data.rules)[k]) ? data.seed ?? {} : {};
+    setActivity('running', 'Replaying minute candles and evaluating entries…');
+    await nextPaint();
+    if (version !== replayVersion) return;
+    const current = simulate(data, rules, initial, true, true);
+    setActivity('running', 'Comparing fills against the fixed rules…');
+    await nextPaint();
+    if (version !== replayVersion) return;
+    const fixed = simulate(data, rules, {}, false);
+    renderRuns(data, initial, current, fixed, null);
+    say('');
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && segment.length > 1) {
+      setActivity('running', 'Playing the last session on the candle chart…');
+      const started = performance.now();
+      await new Promise(resolve => {
+        function frame(now) {
+          if (version !== replayVersion || document.hidden) { resolve(); return; }
+          const progress = Math.min(1, (now - started) / 1050);
+          $('cursor').value = String(Math.round(progress * (segment.length - 1)));
+          inspect();
+          if (progress === 1) resolve(); else requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+    if (version === replayVersion) setActivity('complete', 'Replay complete · ' + current.summary.count + ' closed trades.');
+  } catch (error) {
+    if (version === replayVersion) { setActivity('error', error.message); say(error.message); }
+  } finally {
+    if (version === replayVersion) $('run').disabled = false;
+  }
+}
+$('run').onclick = runReplay;
+for (const id of ['cursor','day','dataset','target','stop','fee','balance','daily-loss']) {
+  $(id).addEventListener('input', () => {
+    if (!$('run').disabled) return;
+    stopReplay();
+    setActivity('idle', 'Ready. Run a replay with the current settings.');
+  });
+}
 $('dataset').onchange=()=>{if($('dataset').value==='file'){ $('dataset').value=selectedTape===sample?'sample':'imported';$('file').click();}
   else{selectedTape=$('dataset').value==='sample'?sample:imported;replay();}};
 $('file').onchange=async()=>{try{const file=$('file').files[0];if(!file)return;if(file.size>32*1024*1024)throw new Error('Choose a tape smaller than 32 MB.');
@@ -209,6 +262,7 @@ async function liveData(sync=false){
   try{
     const s=await request('/api/paper');if(version!==modeVersion)return;
     $('feed-state').textContent='Alpaca '+(s.feeds.alpaca?'configured':'needs credentials')+' · Unusual Whales '+(s.feeds.whales?'configured':'needs credentials')+' · '+s.status+(s.lastCheck?' · Last check '+et(s.lastCheck)+' ET':'')+' · '+s.quoteStatus;
+    setActivity(s.config.enabled ? 'running' : 'idle', s.config.enabled ? s.status + (s.quoteStatus ? ' · ' + s.quoteStatus : '') : 'Forward paper worker paused.');
     $('start').disabled=s.config.enabled || !s.feeds.alpaca || !s.feeds.whales;$('pause').disabled=!s.config.enabled;
     if(sync || s.config.enabled){$('live-symbol').value=s.config.symbol;$('live-stop').value=s.config.rules.stop;$('live-target').value=s.config.rules.target;$('live-fee').value=s.config.rules.fee;$('live-balance').value=s.config.rules.balance;$('live-daily-loss').value=s.config.rules.dailyLoss;}
     const preferred=archiveId || s.sessions.find(id=>id.startsWith(s.config.symbol+'-')) || s.sessions[0];
@@ -226,7 +280,7 @@ async function liveData(sync=false){
     }
     const key=preferred+' '+(data.revision??data.frames.at(-1).at);
     if(revision!==key){display(data,data.rules,data.seed,true);revision=key;}else if(['scorecard','spread'].includes(view))journal();else showAccount();
-  }catch(e){if(version!==modeVersion)return;$('feed-state').textContent=e.message;$('results').hidden=true;revision='';$('start').disabled=true;$('pause').disabled=true;}
+  }catch(e){if(version!==modeVersion)return;setActivity('error',e.message);$('feed-state').textContent=e.message;$('results').hidden=true;revision='';$('start').disabled=true;$('pause').disabled=true;}
   finally{pollBusy=false;}
 }
 async function control(enabled){
@@ -236,6 +290,8 @@ async function control(enabled){
 }
 $('archives').onchange=()=>{archiveId=$('archives').value;revision='';void liveData();};$('start').onclick=()=>control(true);$('pause').onclick=()=>control(false);
 function switchMode(forward){
+  stopReplay();
+  setActivity(forward?'running':'idle', forward?'Checking the forward worker…':'Ready for a paper replay.');
   live=forward;modeVersion++;revision='';say('');$('replay-mode').setAttribute('aria-pressed',String(!live));$('forward-mode').setAttribute('aria-pressed',String(live));
   $('replay-controls').hidden=live;$('live-controls').hidden=!live;
   if(live){$('results').hidden=true;void liveData(true);}else replay();

@@ -19,6 +19,8 @@ const types={html:'text/html',js:'text/javascript',css:'text/css'};
 files['/analyst-ui.js']='analyst-ui.js';
 files['/learning-ui.js']='learning-ui.js';
 files['/demo-ui.js']='demo-ui.js';
+files['/experience.css']='experience.css';
+files['/agent-activity.js']='agent-activity.js';
 files['/agent-lab']='paper-lab.html';
 for (const asset of ['paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
 const horizons = [
@@ -95,7 +97,7 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
    if(file.endsWith('.html')) {
      body=body.toString('utf8').replace('<!-- trading horizons -->',renderHorizonNav(url.pathname));
      const selected=horizons.find(h=>h.path===url.pathname);
-     if(selected?.file==='paper-lab.html') body=body.replace('Agent lab<span>.</span>',selected.label+' <span>Agent Lab</span>');
+     if(selected?.file==='paper-lab.html') body=body.replace('Day Trade <span>Agent Lab</span>',selected.label+' <span>Agent Lab</span>');
    }
    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(body);
   }catch(error){if(error instanceof RequestError)return json(error.status,{error:error.message});json(500,{error:'Unable to read or save local data. Check the server and try again.'});}

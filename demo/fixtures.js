@@ -1,0 +1,39 @@
+// Offline data and navigation for the public demo only.
+function exampleBasket(months) {
+const now=new Date(),asOf=now.toISOString(),through=new Date(now.getTime()+months*30*86400000).toISOString().slice(0,10);
+const examples=[['MSFT','Microsoft',18125,'A software renewal cycle supports the example thesis.','Slower renewals would weaken the case.'],['JPM','JPMorgan Chase',12500,'The example assumes steady lending income.','Higher credit losses would challenge the thesis.'],['CAT','Caterpillar',9675,'The example assumes sustained industrial orders.','A decline in orders would weaken the thesis.']];
+const stocks=examples.map(([symbol,name,price,thesis,risk])=>({symbol,name,asOf,thesis,risk,direction:'Higher',invalidation:risk,issuerEvidence:{symbol,published:asOf.slice(0,10),fact:'Illustrative issuer assumption for this demo.',refs:[1]},sources:[{id:1,title:'Demo assumption',url:'#demo-assumptions'}]}));
+const quotes=Object.fromEntries(examples.map(([symbol,,cents])=>[symbol,{cents,at:asOf}]));
+const history=[{id:'demo-history',months,trackedAt:'2024-01-04T16:00:00Z',publishedAt:'2024-01-04T16:00:00Z',symbols:stocks.map(s=>s.symbol),status:'Complete',entry:{date:'2024-01-05',prices:{MSFT:18125,JPM:12500,CAT:9675,SPY:40000}},marks:{3:{date:'2024-04-05',factors:{MSFT:1.08,JPM:0.98,CAT:1.04,SPY:1.04}},6:{date:'2024-07-05',factors:{MSFT:1.12,JPM:1.04,CAT:1.08,SPY:1.06}},12:{date:'2025-01-06',factors:{MSFT:1.15,JPM:1.08,CAT:0.96,SPY:1.10}}}}];
+return {published:{id:'demo',asOf,through,months,stocks},quotes,history};
+}
+
+const demoPaths = {
+  '/':'home', '/agent-lab':'lab', '/research/day-trading':'lab',
+  '/research/short-term':'lab', '/research/stock-portfolio':'basket',
+  '/research/long-term':'basket', '/billing':'plans'
+};
+document.addEventListener('click', event => {
+  const anchor = event.target.closest('a');
+  const href = anchor?.getAttribute('href');
+  if (!href?.startsWith('/')) return;
+  const url = new URL(href, 'https://demo.invalid');
+  event.preventDefault();
+  const page = demoPaths[url.pathname];
+  if (page) parent.postMessage({kind:'hth-demo',page,tier:url.searchParams.get('plan'),review:url.hash==='#account'}, '*');
+});
+
+window.fetch = async (path, options) => {
+  const url = new URL(path, 'https://demo.invalid');
+  let payload, status = 200;
+  if (options?.method && options.method !== 'GET') {
+    payload = {error:'Account changes and checkout are disabled in the demo.'}; status = 403;
+  } else if (url.pathname === '/api/account') {
+    payload = {user:null,billingConnected:false};
+  } else if (url.pathname === '/api/outlook/basket') {
+    payload = exampleBasket(Number(url.searchParams.get('months')));
+  } else {
+    payload = {error:'This service is unavailable in the offline demo.'}; status = 404;
+  }
+  return new Response(JSON.stringify(payload), {status, headers:{'Content-Type':'application/json'}});
+};
