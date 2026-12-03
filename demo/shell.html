@@ -7,14 +7,18 @@
 const pages = /* DEMO_PAGES */ {};
 const names = {home:'Choose your strategy',basket:'Long Term',lab:'Day Trade',plans:'Membership and billing'};
 const plans = ['long_term','full'];
-const app = document.getElementById('app');
+let app = document.getElementById('app');
 function render() {
   const [page,choice,anchor] = location.hash.slice(1).split('/');
   const key = Object.hasOwn(pages,page) ? page : 'home';
   const tier = key === 'plans' && plans.includes(choice) ? choice : '';
-  app.title = names[key];
+  // A new frame makes each strategy or plan one browser history entry.
+  const next = app.cloneNode(false);
+  next.title = names[key];
   document.title = names[key] + ' | Hand to Hand Trading';
-  app.srcdoc = pages[key].replace('<html lang="en">','<html lang="en" data-demo-plan="' + tier + '" data-demo-review="' + (anchor === 'review') + '">');
+  next.srcdoc = pages[key].replace('<html lang="en">','<html lang="en" data-demo-plan="' + tier + '" data-demo-review="' + (anchor === 'review') + '">');
+  app.replaceWith(next);
+  app = next;
 }
 addEventListener('message', event => {
   if (event.source !== app.contentWindow || event.data?.kind !== 'hth-demo') return;

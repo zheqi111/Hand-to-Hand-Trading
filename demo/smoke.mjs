@@ -69,7 +69,8 @@ try {
     await app.locator('#demo-checkout:focus').waitFor();
     assert.match(await app.locator('#demo-selection').innerText(),/\$26\.99 USD per month/);
     await fits();
-    await page.goBack();
+    await page.evaluate(() => history.back());
+    await page.waitForURL('**/#plans/full');
     await app.locator('[data-tier="full"].is-selected').waitFor();
     await link('Open the stock portfolio').click();
     await app.locator('#allocation table').waitFor();
