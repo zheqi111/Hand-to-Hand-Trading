@@ -11,22 +11,42 @@
 </header>
 <main class="home-main">
 <section class="strategy-chooser" aria-labelledby="choose-title">
-  <div class="chooser-heading"><h1 id="choose-title">Choose your strategy.</h1><p>Pick the kind of research you want to explore.</p></div>
+  <div class="chooser-heading"><h1 id="choose-title">See what the models would trade.</h1><p>Skip the hours of charts, videos, and headlines. See the stocks, the trade setups, and what would change the call.</p></div>
   <div class="strategy-grid">
     <article class="strategy-card long-card">
       <div class="card-art allocation-art" aria-hidden="true"><div class="orbit"></div><div class="orbit orbit-inner"></div><div class="ring-shadow"></div><div class="allocation-ring"></div></div>
-      <div class="strategy-content"><h2>Long Term</h2><p>Build a stock basket around your budget and track it against SPY.</p>
-      <div class="card-foot"><a class="strategy-link" href="/research/stock-portfolio">Explore Long Term</a><a class="price-shortcut" href="/billing?plan=long_term">USD $7.99 / mo</a></div></div>
+      <div class="strategy-content"><h2>Long Term</h2><p>A basket of stocks sized to your budget and tracked against SPY.</p>
+      <div class="card-foot"><a class="strategy-link" href="#basket-preview">Preview the free basket</a><a class="price-shortcut" href="/research/stock-portfolio">Explore Long Term</a></div></div>
     </article>
     <article class="strategy-card day-card">
       <div class="card-art candle-art" aria-hidden="true"><div class="candle-field"><i class="up" style="--floor:20%;--body:12%"></i><i class="up" style="--floor:26%;--body:16%"></i><i class="down" style="--floor:28%;--body:9%"></i><i class="up" style="--floor:30%;--body:18%"></i><i class="up" style="--floor:43%;--body:13%"></i><i class="down" style="--floor:37%;--body:15%"></i><i class="down" style="--floor:30%;--body:8%"></i><i class="up" style="--floor:28%;--body:16%"></i><i class="up" style="--floor:40%;--body:21%"></i><i class="down" style="--floor:45%;--body:14%"></i><i class="up" style="--floor:48%;--body:9%"></i><i class="up" style="--floor:55%;--body:19%"></i><i class="down" style="--floor:60%;--body:10%"></i><i class="up" style="--floor:62%;--body:14%"></i><i class="down" style="--floor:65%;--body:7%"></i><i class="up" style="--floor:65%;--body:10%"></i></div></div>
-      <div class="strategy-content"><h2>Day Trade</h2><p>Replay intraday setups and see how the agent weighs each entry and exit.</p>
+      <div class="strategy-content"><h2>Day Trade</h2><p>Follow a setup from entry to exit. Replay it to see when the signal holds or breaks.</p>
       <div class="card-foot"><a class="strategy-link" href="/agent-lab">Explore Day Trade</a><a class="price-shortcut" href="/billing?plan=full">USD $26.99 / mo</a></div></div>
     </article>
   </div>
 </section>
+<section id="basket-preview" class="basket-preview" aria-labelledby="preview-title" tabindex="-1">
+  <div class="preview-intro"><h2 id="preview-title">Inside the long-term basket</h2>
+    <p>Explore a free slice of the portfolio. Each stock has an equal target weight across the full basket.</p>
+    <a class="strategy-link" href="/billing?plan=long_term">See the $7.99 monthly plan</a>
+  </div>
+  <div class="preview-sheet">
+    <p id="preview-status" role="status">Loading the latest basket…</p>
+    <button id="preview-retry" type="button" hidden>Try again</button>
+    <div id="preview-content" hidden>
+      <h3 id="preview-count"></h3>
+      <label for="preview-budget">Try a portfolio budget in USD</label>
+      <input id="preview-budget" inputmode="decimal" type="text" value="1000" maxlength="13" aria-describedby="preview-feedback">
+      <p id="preview-feedback" role="status"></p>
+      <table><caption class="visually-hidden">Visible holdings and target dollar allocations</caption><thead><tr><th scope="col">Holding</th><th scope="col">Target</th></tr></thead><tbody id="preview-rows"></tbody></table>
+      <p id="preview-locked"></p>
+    </div>
+  </div>
+</section>
+<details class="research-drawer" id="member-workspace"><summary>Trade plans and results journal</summary>
 <div class="research-shelf"><section id="research"><div class="section-head"><div><h2>Trade plans</h2></div><span id="research-status" class="badge">DEMO PREVIEW</span></div><div class="modes" aria-label="Research risk filter"><button data-risk="All" aria-pressed="true">All</button><button data-risk="Conservative" aria-pressed="false">Conservative</button><button data-risk="Balanced" aria-pressed="false">Balanced</button><button data-risk="Aggressive" aria-pressed="false">Aggressive</button></div><p id="research-message"></p><div id="member-reports"></div></section><section id="results" class="panel results-panel"><div class="section-head"><div><h2>Results journal</h2></div><button id="journal-refresh" type="button">Refresh results</button></div><p id="journal-message" role="status"></p><div id="journal-summary" class="freshness"></div><label>Show <select id="journal-filter"><option value="all">All publications</option><option value="matched">Matched forecasts</option><option value="missed">Missed forecasts</option><option value="withdrawn">Withdrawn publications</option><option value="unresolved">Unresolved / unscored</option></select></label><div id="customer-journal"></div><small>Directional accuracy measures the underlying at the forecast deadline. It is not option profitability. Target/stop labels are manual observations; verified option returns remain unavailable.</small></section>
-<section id="membership" class="membership-grid"><div class="panel"><h2>Membership</h2><p>Long Term includes the stock portfolio. Full membership adds reviewed options research and the results journal.</p><a class="strategy-link" href="/billing">View membership and billing</a></div><section id="account" class="panel" aria-label="Your account"></section></section>
+<section id="membership" class="membership-grid"><div class="panel"><h2>Membership</h2><p>The Long Term plan includes the full stock basket. Full membership adds options research and the results journal.</p><a class="strategy-link" href="/billing">View membership and billing</a></div><section id="account" class="panel" aria-label="Your account"></section></section>
 <!-- trading horizons -->
-<footer>Hand to Hand Trading <a href="/admin">Administrator</a></footer>
-</div></main><script type="module" src="/customer.js"></script></body></html>
+</div></details>
+<footer class="home-footer">Hand to Hand Trading <a href="/admin">Administrator</a></footer>
+</main><script type="module" src="/customer.js"></script></body></html>

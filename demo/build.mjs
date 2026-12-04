@@ -1,7 +1,7 @@
 import {readFile, writeFile} from 'node:fs/promises';
 
 const root = new URL('../', import.meta.url);
-const read = path => readFile(new URL(path, root), 'utf8');
+const read = async path => (await readFile(new URL(path, root), 'utf8')).replaceAll('\r\n','\n');
 const pageFiles = {home:'customer.html', lab:'paper-lab.html', basket:'stock-portfolio.html', plans:'billing.html'};
 const paths = {
   '/':'home', '/agent-lab':'lab', '/research/day-trading':'lab', '/research/short-term':'lab',

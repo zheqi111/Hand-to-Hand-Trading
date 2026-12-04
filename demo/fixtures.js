@@ -9,6 +9,11 @@ return {published:{id:'demo',asOf,through,months,stocks},quotes,history};
 }
 
 document.addEventListener('click', event => {
+  if (event.target.closest('a')?.getAttribute('href')==='#basket-preview') {
+    event.preventDefault();
+    document.getElementById('basket-preview').focus();
+    return;
+  }
   const route = event.target.closest('a')?.dataset.demoRoute;
   if (!route || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
@@ -23,6 +28,8 @@ window.fetch = async (path, options) => {
     payload = {error:'Account changes and checkout are disabled in the demo.'}; status = 403;
   } else if (url.pathname === '/api/account') {
     payload = {user:null,billingConnected:false};
+  } else if (url.pathname === '/api/outlook/preview') {
+    payload = {preview:null};
   } else if (url.pathname === '/api/outlook/basket') {
     payload = exampleBasket(Number(url.searchParams.get('months')));
   } else {

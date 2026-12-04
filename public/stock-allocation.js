@@ -14,10 +14,15 @@ export function isStockCandidate(stock) {
   return age>=0 && age<=90*86400000 && evidence.refs?.some(id=>stock.sources?.some(source=>source.id===id));
 }
 
+export function currentBasket(basket, now) {
+  const asOf=Date.parse(basket?.asOf);
+  return Number.isFinite(asOf) && asOf<=now && now-asOf<=30*86400000 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(basket.through) && basket.through>=new Date(now).toISOString().slice(0,10);
+}
+
 export function allocateBasket(basket, budget, mode, quotes={}, now=Date.now()) {
   if (!Number.isSafeInteger(budget) || budget<=0 || !['dollars','whole'].includes(mode)) throw new Error('Check the budget and share mode.');
-  const asOf=Date.parse(basket.asOf);
-  const stale=!Number.isFinite(asOf) || asOf>now || now-asOf>30*86400000 || basket.through<new Date(now).toISOString().slice(0,10);
+  const stale=!currentBasket(basket,now);
   const buys=basket.stocks.filter(isStockCandidate);
   if (stale || buys.length<2) return {rows:[],cash:budget,reason:stale?'The basket needs a fresh research review.':'At least two positive outlooks need dated company evidence linked to the thesis. Hold cash until the basket qualifies.'};
   return sizeBasket(buys,budget,mode,quotes,now);
