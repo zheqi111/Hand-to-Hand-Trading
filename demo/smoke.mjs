@@ -18,7 +18,7 @@ try {
     const button = name => app.getByRole('button', {name,exact:true});
     const home = async () => {
       await link('Hand to Hand home').click();
-      await app.getByRole('heading',{name:'See what the models would trade.'}).waitFor();
+      await app.getByRole('heading',{name:'We tell you what to trade.'}).waitFor();
     };
     const fits = async () => assert.ok(await app.locator('body').evaluate(body =>
       body.scrollWidth <= body.ownerDocument.documentElement.clientWidth + 1), 'Page wider than viewport');
