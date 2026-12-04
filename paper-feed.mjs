@@ -45,6 +45,8 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
       {id,time:q.t,bid:q.bp,ask:q.ap,at:iso(at)} : null;
   }
   async function collect(symbol, lastBar, held, history, missingFrom) {
+    const full = feedConfig(env).whales;
+    const equityFeed = full ? 'sip' : 'iex';
     const tracked = new Set(Array.isArray(held) ? held : held ? [held] : []);
     const t = now(), {day,minute} = marketTime(t);
     if (minute < 571 || minute >= 960) return {status:'Outside regular session',frames:[]};
@@ -60,18 +62,18 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     const start = Math.max(openMs, Math.min(nextBar,missingFrom ?? nextBar));
     const lastCompleted = Math.floor(t/MINUTE)*MINUTE - MINUTE;
     if (lastCompleted < nextBar) return {status:'Awaiting next completed candle',frames:[]};
-    const stock = await read(ALPACA,'/v2/stocks/bars',{symbols:symbol,timeframe:'1Min',start:iso(start),end:iso(lastCompleted),feed:'sip',limit:1000},'Alpaca');
+    const stock = await read(ALPACA,'/v2/stocks/bars',{symbols:symbol,timeframe:'1Min',start:iso(start),end:iso(lastCompleted),feed:equityFeed,limit:1000},'Alpaca');
     const bars = stock.bars?.[symbol] ?? [];
-    if (!bars.length || Date.parse(bars.at(-1).t) !== lastCompleted) return {status:'Waiting for the latest SIP candle',frames:[]};
+    if (!bars.length || Date.parse(bars.at(-1).t) !== lastCompleted) return {status:'Waiting for the latest '+equityFeed.toUpperCase()+' candle',frames:[]};
     const spot = bars.at(-1).c;
     const params = {feed:'opra',strike_price_gte:Math.floor(spot)-2,strike_price_lte:Math.ceil(spot)+2,
       expiration_date_gte:iso(t+86400000).slice(0,10),expiration_date_lte:iso(t+8*86400000).slice(0,10),limit:1000};
-    const results = await Promise.allSettled([
+    const results = full ? await Promise.allSettled([
       read(ALPACA,'/v1beta1/options/snapshots/'+symbol,params,'Alpaca'),
       tracked.size ? read(ALPACA,'/v1beta1/options/quotes/latest',{symbols:[...tracked].join(','),feed:'opra'},'Alpaca') : null,
       read(WHALES,'/api/darkpool/'+symbol,{date:day,limit:500},'Unusual Whales'),
       read(WHALES,'/api/stock/'+symbol+'/spot-exposures',{date:day},'Unusual Whales')
-    ]);
+    ]) : [];
     const [chain,exact,prints,gamma] = results.map(r=>r.status === 'fulfilled' ? r.value : null);
     const observed = now(), warnings = results.filter(r=>r.status==='rejected').map(r=>r.reason.message);
     const contracts = Object.fromEntries(Object.entries(chain?.snapshots ?? {}).map(([id,v])=>[id,v.latestQuote]));
@@ -97,6 +99,10 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     if (repairs.length) frames.at(-1).repairs = repairs;
     // A late start can warm indicators. Only the most recent candle has contemporaneous cross-feed observations.
     Object.assign(frames.at(-1),{at:iso(observed),pool,gex,quotes});
+    if (!full) {
+      const freshness = gex ? 'Reviewed GEX available.' : 'Awaiting a reviewed GEX snapshot under 30 minutes old.';
+      return {frames,status:'Collecting IEX stock candles. ' + freshness};
+    }
     return {frames,status:warnings.length ? [...new Set(warnings)].join(' ') : (!gex || !pool || !quotes.length ? 'Collecting candles. Confirmation data is incomplete.' : 'Collecting current market data')};
   }
   async function latestStockPrices(symbols) {

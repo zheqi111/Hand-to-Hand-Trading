@@ -144,3 +144,40 @@ test('server persists forward data, resumes across restart and isolates replay l
     assert.deepEqual(Object.keys(simulate(small(3)).model),[]);
   }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('Alpaca Basic records IEX indicators and fresh reviewed GEX without calling paid feeds',async()=>{
+  const bars=tape.frames.slice(0,50).map(({bar})=>({t:bar.time,o:bar.open,h:bar.high,l:bar.low,c:bar.close,v:bar.volume,vw:bar.vwap}));
+  const now=Date.parse(tape.frames[49].at), time=new Date(now).toISOString(), calls=[];
+  const feed=makeFeed({env:{APCA_API_KEY_ID:'paper',APCA_API_SECRET_KEY:'test'},now:()=>now,
+    request:async url=>{
+      calls.push(url);
+      if (url.pathname==='/v2/calendar') return Response.json([{date:'2026-11-16',open:'09:30',close:'16:00'}]);
+      assert.equal(url.hostname,'data.alpaca.markets');assert.equal(url.pathname,'/v2/stocks/bars');
+      assert.equal(url.searchParams.get('feed'),'iex');return Response.json({bars:{SPY:bars}});
+    }});
+  const snapshot={symbol:'SPY',asOf:time,savedAt:time,source:'Admin table',rows:[{strike:520,gex:-400}]};
+  const root=await mkdtemp(join(tmpdir(),'hth-iex-'));
+  const runner=paperRunner(root,async()=>[snapshot],{feed,now:()=>now});
+  try {
+    await runner.control({enabled:true,symbol:'SPY',rules:{}});
+    await runner.poll();
+    const info=await runner.info(), archive=await runner.session(info.currentSession);
+    assert.equal(info.currentSession,'SPY-iex-2026-11-16');
+    assert.deepEqual(info.sessions,[info.currentSession]);
+    assert.equal(archive.dataMode,'iex');assert.equal(archive.frames.length,50);
+    assert.deepEqual(calls.map(u=>u.pathname),['/v2/calendar','/v2/stocks/bars']);
+    assert.equal(archive.frames[0].gex,undefined);
+    assert.deepEqual(archive.frames.at(-1).gex,{time,net:-400,source:'Admin table'});
+    assert.ok(archive.frames.every(f=>!f.pool && !f.quotes.length));
+    const output=simulate(archive);
+    assert.ok(Number.isFinite(output.points.at(-1).rsi) && output.points.at(-1).vwap>0);
+    assert.equal(output.trades.length,0);assert.equal(output.position,null);
+    assert.deepEqual((await runner.scorecard()).rows,[]);assert.deepEqual((await runner.spreadResults()).rows,[]);
+    const invalid=[{...snapshot,symbol:'QQQ'},{...snapshot,asOf:new Date(now-30*MINUTE).toISOString()},
+      {...snapshot,savedAt:new Date(now+1000).toISOString()}];
+    const stale=await feed.collect('SPY',null,null,async()=>invalid);
+    assert.equal(stale.frames.at(-1).gex,null);
+    assert.match(stale.status,/Awaiting a reviewed/);
+    await runner.control({enabled:false});assert.equal((await runner.info()).config.enabled,false);
+  } finally {runner.stop();await rm(root,{recursive:true,force:true});}
+});

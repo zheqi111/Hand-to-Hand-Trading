@@ -27,6 +27,7 @@ function renderRuns(data, initial, current, fixed, previousDay) {
   openingModel=initial;walkRows=null;replayRows=null;
   const m=result.summary;
   $('results').hidden=false; $('source').textContent=data.source;
+  for (const element of document.querySelectorAll('[data-options-results]')) element.hidden=data.dataMode==='iex';
   $('scope').textContent=data.frames.length+' candles · '+result.days.length+' sessions';
   $('net').textContent=usd(m.net); tone($('net'),m.net);
   $('wins').textContent=percent(m.winRate); $('count').textContent=String(m.count); $('dd').textContent=usd(m.drawdown);
@@ -46,8 +47,14 @@ function inspect() {
   if(!result || !segment?.length) return;
   const end=+$('cursor').value,index=segment[end],point=result.points[index],bar=tape.frames[index].bar;
   $('clock').textContent=et(point.observedAt)+' ET'; $('signal').textContent=point.label;
+  if (tape.dataMode==='iex' && point.label==='Potential' && point.side)
+    $('signal').textContent=point.side>0?'Bullish watch':'Bearish watch';
   $('why').textContent=point.why;
   const facts=[['Candle close',usd(bar.close)],['RSI 14',num(point.rsi)],[point.anchor,point.vwap==null?'Unavailable':usd(point.vwap)],['Dark-pool level',point.pool==null?'Unavailable':usd(point.pool)],['Net GEX',point.gex==null?'Unavailable':Intl.NumberFormat('en',{notation:'compact'}).format(point.gex)],['Opening review',point.opening],['Data recovery',point.recovery||'None']];
+  if (tape.dataMode === 'iex') {
+    const snapshot = tape.frames[index].gex;
+    if (snapshot && point.gex != null) facts.push(['Reviewed GEX source',snapshot.source],['GEX observation time',et(snapshot.time)+' ET']);
+  }
   if (point.review) {
     const r=point.review;
     facts.push(['Conditional premium scenario',r.pct+'% gross on '+r.contract],
@@ -105,6 +112,10 @@ function currentScore() {
 }
 function showAccount() {
   if(!result)return;
+  if (tape.dataMode === 'iex') {
+    $('account-status').textContent='Stock observations from IEX. Options fills, win rates and dark-pool data are unavailable in this session.';
+    return;
+  }
   const a=result.account,p=result.position;
   const text=['Paper equity '+usd(a.equity),'Cash '+usd(a.cash),'Day P&L '+usd(a.dailyPnl),
     a.locked?'Daily loss lock active':'Daily loss limit '+usd(result.rules.dailyLoss)];
@@ -118,6 +129,7 @@ function showAccount() {
 }
 function journal(){
   if(!result)return;
+  if(tape.dataMode==='iex'){showAccount();return;}
   for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===view));
   const rows=[];
   $('score-controls').hidden=view!=='scorecard';
@@ -233,7 +245,7 @@ async function runReplay() {
         requestAnimationFrame(frame);
       });
     }
-    if (version === replayVersion) setActivity('complete', 'Replay complete · ' + current.summary.count + ' closed trades.');
+    if (version === replayVersion) setActivity('complete', data.dataMode==='iex' ? 'IEX stock observation replay complete.' : 'Replay complete · ' + current.summary.count + ' closed trades.');
   } catch (error) {
     if (version === replayVersion) { setActivity('error', error.message); say(error.message); }
   } finally {
@@ -261,20 +273,28 @@ async function liveData(sync=false){
   if(!live||pollBusy)return;pollBusy=true;const version=modeVersion;
   try{
     const s=await request('/api/paper');if(version!==modeVersion)return;
-    $('feed-state').textContent='Alpaca '+(s.feeds.alpaca?'configured':'needs credentials')+' · Unusual Whales '+(s.feeds.whales?'configured':'needs credentials')+' · '+s.status+(s.lastCheck?' · Last check '+et(s.lastCheck)+' ET':'')+' · '+s.quoteStatus;
-    setActivity(s.config.enabled ? 'running' : 'idle', s.config.enabled ? s.status + (s.quoteStatus ? ' · ' + s.quoteStatus : '') : 'Forward paper worker paused.');
-    $('start').disabled=s.config.enabled || !s.feeds.alpaca || !s.feeds.whales;$('pause').disabled=!s.config.enabled;
+    const stocksOnly = !s.feeds.whales;
+    const mode = stocksOnly ? 'IEX stock monitor · Reviewed GEX uploads' : 'SIP and OPRA paper trading · Unusual Whales';
+    const state = [mode,s.feedWarning,s.feeds.alpaca ? '' : 'Alpaca paper key and secret required',s.status,s.lastCheck ? 'Last check '+et(s.lastCheck)+' ET' : '',stocksOnly ? '' : s.quoteStatus].filter(Boolean).join(' · ');
+    $('feed-state').textContent=state;
+    setActivity(s.config.enabled ? 'running' : 'idle', s.config.enabled ? s.status : 'Worker paused.');
+    $('start').disabled=s.config.enabled || !s.feeds.alpaca;
+    $('pause').disabled=!s.config.enabled;
+    $('start').textContent=stocksOnly ? 'Start stock monitor' : 'Start worker';
+    $('pause').textContent=stocksOnly ? 'Pause stock monitor' : 'Pause new entries';
+    for (const setting of document.querySelectorAll('[data-options-setting]')) setting.hidden=stocksOnly;
     if(sync || s.config.enabled){$('live-symbol').value=s.config.symbol;$('live-stop').value=s.config.rules.stop;$('live-target').value=s.config.rules.target;$('live-fee').value=s.config.rules.fee;$('live-balance').value=s.config.rules.balance;$('live-daily-loss').value=s.config.rules.dailyLoss;}
-    const preferred=archiveId || s.sessions.find(id=>id.startsWith(s.config.symbol+'-')) || s.sessions[0];
+    const preferred=archiveId || s.sessions.find(id=>id===s.currentSession) ||
+      s.sessions.find(id=>id.startsWith(s.config.symbol+'-') && id.includes('-iex-')===stocksOnly);
     $('archives').replaceChildren(...(s.sessions.length?s.sessions.map(id=>opt(id,id)):[opt('No captured sessions','')]));
-    if(!preferred){$('results').hidden=true;$('feed-state').textContent+=' · No recorded sessions yet.';return;}
+    if(!preferred){$('results').hidden=true;$('archives').selectedIndex=-1;$('feed-state').textContent+=' · No sessions yet for this symbol and mode.';return;}
     $('archives').value=preferred;
     const data=await request('/api/paper/session?id='+encodeURIComponent(preferred));if(version!==modeVersion)return;
-    if(view==='spread') {
+    if(data.dataMode!=='iex' && view==='spread') {
       const trial=await request('/api/paper/spread-trial');if(version!==modeVersion)return;
       spreadRows=trial.rows;
     }
-    if(view==='scorecard') {
+    if(data.dataMode!=='iex' && view==='scorecard') {
       const card=await request('/api/paper/scorecard');if(version!==modeVersion)return;
       recordedRows=card.rows;
     }
@@ -285,7 +305,7 @@ async function liveData(sync=false){
 }
 async function control(enabled){
   try{const rules=enabled?rulesFor({balance:+$('live-balance').value,dailyLoss:+$('live-daily-loss').value,stop:+$('live-stop').value,target:+$('live-target').value,fee:+$('live-fee').value}):undefined;
-    await request('/api/paper/control',{enabled,symbol:$('live-symbol').value,rules});say(enabled?'Forward paper worker started.':'New entries paused. Exit monitoring continues.');archiveId='';await liveData(true);
+    await request('/api/paper/control',{enabled,symbol:$('live-symbol').value,rules});say(enabled?'Worker started.':'Worker paused.');archiveId='';await liveData(true);
   }catch(e){say(e.message);}
 }
 $('archives').onchange=()=>{archiveId=$('archives').value;revision='';void liveData();};$('start').onclick=()=>control(true);$('pause').onclick=()=>control(false);
