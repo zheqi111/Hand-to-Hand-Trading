@@ -145,6 +145,45 @@ test('server persists forward data, resumes across restart and isolates replay l
   }finally{await rm(root,{recursive:true,force:true});}
 });
 
+test('a dated SPY run warms real indicators, honors manual controls and ends with its session',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'hth-dated-iex-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const day='2026-11-16', opening=Date.parse(day+'T14:30:00Z');
+  let clock=opening-MINUTE, whales=false;
+  const captures=[], readings=[];
+  const feed={
+    configured:()=>({alpaca:true,whales}),
+    collect:async(symbol,last)=>{
+      captures.push(symbol);
+      const frames=tape.frames.slice(0,18).filter(f=>Date.parse(f.at)<=clock && (!last || Date.parse(f.bar.time)>Date.parse(last)));
+      return {status:'Connected',frames:frames.map(f=>({bar:f.bar,at:f.at,quotes:[]}))};
+    }
+  };
+  const make=()=>paperRunner(root,async()=>[],{feed,spyIexDate:day,now:()=>clock,
+    log:line=>readings.push(JSON.parse(line.slice('SPY IEX indicator check '.length)))});
+  const runner=make();
+  await runner.poll();assert.equal(captures.length,0);
+  clock=opening;assert.equal((await runner.info()).config.enabled,true);
+  whales=true;await runner.poll();assert.equal(captures.length,0);whales=false;
+  clock=Date.parse(tape.frames[14].at);await runner.poll();
+  clock=Date.parse(tape.frames[15].at);await runner.poll();
+  assert.deepEqual(captures,['SPY','SPY']);assert.equal(readings.length,2);
+  const archive=await runner.session('SPY-iex-'+day);
+  const points=simulate(archive).points.slice(-2);
+  for (const [i,point] of points.entries()) {
+    assert.ok(Number.isFinite(readings[i].rsi14) && readings[i].sessionVwap>0);
+    assert.equal(readings[i].candle,point.time);assert.equal(readings[i].rsi14,point.rsi);
+    assert.equal(readings[i].sessionVwap,point.vwap);
+  }
+  clock=opening+390*MINUTE;
+  await runner.poll();assert.equal((await runner.info()).config.enabled,false);
+  clock=opening+24*60*MINUTE;
+  await runner.poll();assert.equal(captures.length,2);
+  clock=Date.parse(tape.frames[16].at);
+  await runner.control({enabled:false});await make().poll();assert.equal(captures.length,2);
+  await runner.control({enabled:true,symbol:'QQQ'});assert.equal((await make().info()).config.symbol,'QQQ');
+});
+
 test('Alpaca Basic records IEX indicators and fresh reviewed GEX without calling paid feeds',async()=>{
   const bars=tape.frames.slice(0,50).map(({bar})=>({t:bar.time,o:bar.open,h:bar.high,l:bar.low,c:bar.close,v:bar.volume,vw:bar.vwap}));
   const now=Date.parse(tape.frames[49].at), time=new Date(now).toISOString(), calls=[];

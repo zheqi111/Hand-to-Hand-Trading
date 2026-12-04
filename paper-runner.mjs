@@ -17,7 +17,8 @@ async function save(path, data) {
 const validId = id => /^(SPY|QQQ)-(iex-)?\d{4}-\d{2}-\d{2}$/.test(id);
 const sessionId = (symbol, day, stocksOnly) => symbol + (stocksOnly ? '-iex-' : '-') + day;
 const isStockSession = id => id.includes('-iex-');
-export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, subscribe = connectQuotes} = {}) {
+export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, subscribe = connectQuotes,
+  spyIexDate = process.env.PAPER_SPY_IEX_DATE, log = console.info} = {}) {
   const dir = join(root,'paper'), controlPath = join(dir,'control.json');
   let timer, queue = Promise.resolve(), status = 'Stopped', lastCheck = null, backoff = 0;
   let watch=null, quoteTimer, flushTimer, collecting=false, quoteBusy=false, generation=0, stopped=false;
@@ -29,6 +30,14 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
   const serial = work => {const next = queue.then(()=>ready).then(work); queue = next.catch(()=>{}); return next;};
   const ids = async()=> (await readdir(dir)).filter(n=>n.endsWith('.json') && validId(n.slice(0,-5))).map(n=>n.slice(0,-5)).sort((a,b)=>b.slice(-10).localeCompare(a.slice(-10)) || a.localeCompare(b));
   const session = id => read(join(dir,id+'.json'));
+  // A dated run never enables the persistent manual control or overrides an operator's selection.
+  function sessionConfigAt(t, feeds) {
+    if (!spyIexDate || config.enabled || feeds.whales) return config;
+    const {day,minute} = marketTime(t);
+    if (day !== spyIexDate || minute < 570 || minute >= 960) return config;
+    if (config.lastPausedAt && marketTime(config.lastPausedAt).day === day) return config;
+    return {...config,enabled:true,symbol:'SPY'};
+  }
   async function openingSeed(symbol,rules,day) {
     for (const id of await ids()) {
       if (isStockSession(id) || !id.startsWith(symbol+'-') || id.slice(-10)>=day) continue;
@@ -90,7 +99,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     if (feed.latestBid) void attachStream(watch);
   }
   async function persist(id,tape) {
-    const {trades,model,openingHistory,position,pending,summary,days,account}=simulate(tape,tape.rules,tape.seed,true,true,{continueRecorded:true});
+    const {trades,model,openingHistory,position,pending,summary,days,account,points}=simulate(tape,tape.rules,tape.seed,true,true,{continueRecorded:true});
     tape.checkpoint={trades,model,openingHistory,position,pending,summary,days,account};
     if ([1,2].includes(tape.spreadTrialVersion)) {
       const trial=simulate(tape,tape.rules,tape.seed,true,true,{spreadCap:tape.spreadTrialVersion===1?0.08:wideSpread,continueRecorded:true});
@@ -99,6 +108,13 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     }
     tape.revision=(tape.revision??0)+1;
     await save(join(dir,id+'.json'),tape); scoreCache.delete(id); track(id,[position,tape.spreadTrial?.position],tape.frames.at(-1).closeMinute??960);
+    if (spyIexDate && id === sessionId('SPY',spyIexDate,true)) {
+      const latest=points.at(-1);
+      if (latest && marketTime(Date.parse(latest.observedAt)).minute <= 600) log('SPY IEX indicator check '+JSON.stringify({
+        candle:latest.time, observed:latest.observedAt, rsi14:latest.rsi,
+        sessionVwap:latest.anchor === 'Session VWAP' ? latest.vwap : null, anchor:latest.anchor
+      }));
+    }
   }
   async function flushQuotes() {
     if (!quoteBuffer.length) return;
@@ -138,8 +154,9 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     collecting=true;
     try{
       await ready;
-      const version=generation,{symbol}=config, rules=rulesFor(config.rules), t=now(), {day}=marketTime(t);
-      const feeds=feed.configured(), stocksOnly=!feeds.whales, id=sessionId(symbol,day,stocksOnly);
+      const version=generation, t=now(), {day}=marketTime(t), feeds=feed.configured();
+      const active=sessionConfigAt(t,feeds), {symbol}=active, rules=rulesFor(active.rules);
+      const stocksOnly=!feeds.whales, id=sessionId(symbol,day,stocksOnly);
       const archive=await session(id), checkpoint=archive?.checkpoint;
       if (watch && watch.sessionId!==id) unwatch();
       if (archive?.engineVersion===1) {
@@ -156,7 +173,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
       const shadow=archive?.spreadTrial;
       const holding=checkpoint?.position || shadow?.position;
       if (holding) track(id,[checkpoint?.position,shadow?.position],archive.frames.at(-1).closeMinute??960);
-      if ((!config.enabled && !holding) || now()<backoff) return;
+      if ((!active.enabled && !holding) || now()<backoff) return;
       lastCheck=new Date(t).toISOString();
       const exact=[...new Set([checkpoint?.position,checkpoint?.pending,shadow?.position,shadow?.pending].filter(Boolean).map(p=>p.id))];
       if (!feeds.alpaca) {status='Alpaca paper credentials are required.';return;}
@@ -176,7 +193,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
         const known=new Set(tape.frames.flatMap(f=>[f.bar.time,...(f.repairs??[]).map(b=>b.time)]).map(Date.parse));
         for (const frame of result.frames) {
           const repairs=frame.repairs?.filter(b=>!known.has(Date.parse(b.time)));
-          tape.frames.push({...frame,repairs,account,reviewPremiumTargets:true,entryRiskChecked:true,entriesPaused:!config.enabled,cancelBefore:config.lastPausedAt??0});
+          tape.frames.push({...frame,repairs,account,reviewPremiumTargets:true,entryRiskChecked:true,entriesPaused:!active.enabled,cancelBefore:active.lastPausedAt??0});
           known.add(Date.parse(frame.bar.time));
         }
         await persist(id,tape);status=result.status;
@@ -186,6 +203,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
   }
   function start() {
     if(timer) return;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(spyIexDate)) log('SPY IEX paper schedule armed for '+spyIexDate);
     stopped=false;timer=setInterval(poll,15000);timer.unref();
     quoteTimer=setInterval(quotePoll,3000);quoteTimer.unref();void poll();
   }
@@ -238,7 +256,8 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
   async function info() {
     await ready;
     const feeds=feed.configured();
-    const day=marketTime(now()).day, currentSession=sessionId(config.symbol,day,!feeds.whales);
+    const t=now(), active=sessionConfigAt(t,feeds);
+    const day=marketTime(t).day, currentSession=sessionId(active.symbol,day,!feeds.whales);
     let feedWarning='';
     if (!feeds.whales) {
       for (const symbol of ['SPY','QQQ']) {
@@ -249,7 +268,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
         }
       }
     }
-    return {feedWarning,config:{...config,rules:rulesFor(config.rules)},status,quoteStatus,lastCheck,feeds,currentSession,sessions:await ids()};
+    return {feedWarning,config:{...active,rules:rulesFor(active.rules)},status,quoteStatus,lastCheck,feeds,currentSession,sessions:await ids()};
   }
   async function route(req,url,json) {
     const path = url.pathname;
