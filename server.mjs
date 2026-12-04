@@ -30,6 +30,7 @@ const horizons = [
 ];
 for (const horizon of horizons) files[horizon.path] = horizon.file;
 files['/research/stock-portfolio']='stock-portfolio.html';
+files['/basket-preview.js']='basket-preview.js';
 for (const asset of ['news-outlook.js','outlook.css','stock-portfolio.js','stock-allocation.js']) files['/'+asset] = asset;
 function renderHorizonNav(path) {
   const links = horizons.map(h=>'<a href="'+h.path+'"'+(h.path===path?' aria-current="page"':'')+'>'+h.label+'</a>');

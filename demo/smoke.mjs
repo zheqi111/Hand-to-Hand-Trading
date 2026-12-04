@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 execFileSync(process.execPath, ['demo/build.mjs', '--check'], {stdio:'inherit'});
 
 const browser = await chromium.launch({headless:true, executablePath:process.env.CHROME_BIN});
-const origin = 'http://localhost:5173/';
+const origin = process.env.DEMO_ORIGIN || 'http://localhost:5173/';
 try {
   for (const size of [{width:1440,height:900}, {width:390,height:844}]) {
     const page = await browser.newPage({viewport:size});
@@ -18,7 +18,7 @@ try {
     const button = name => app.getByRole('button', {name,exact:true});
     const home = async () => {
       await link('Hand to Hand home').click();
-      await app.getByRole('heading',{name:'Choose your strategy.'}).waitFor();
+      await app.getByRole('heading',{name:'See what the models would trade.'}).waitFor();
     };
     const fits = async () => assert.ok(await app.locator('body').evaluate(body =>
       body.scrollWidth <= body.ownerDocument.documentElement.clientWidth + 1), 'Page wider than viewport');
@@ -30,6 +30,11 @@ try {
     await fits();
     assert.equal(await link('Explore Long Term').getAttribute('href'), origin + '#basket');
     assert.equal(await link('Explore Day Trade').getAttribute('href'), origin + '#lab');
+    await link('Preview the free basket').click();
+    await app.getByText('6 of 20 stocks visible').waitFor();
+    await app.locator('#preview-budget').fill('2000');
+    assert.equal(await app.locator('#preview-rows td').first().textContent(),'$100.00');
+    await app.locator('#member-workspace summary').first().click();
     await app.locator('.trade-card').first().waitFor();
     await button('Conservative').click();
     assert.equal(await app.locator('.trade-card').count(),0);

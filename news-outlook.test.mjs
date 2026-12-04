@@ -170,6 +170,34 @@ test('basket uses the long-term agent for each company and exposes only reviewed
   assert.equal((await call(member)).data.published,null);
 });
 
+test('a large background basket can finish after the admin leaves the page',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'hth-background-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  let release;
+  const hold=new Promise(resolve=>{release=resolve;});
+  const route=outlookRoutes(root,{now,respond:async body=>{
+    await hold;
+    const item=issuerFixture(JSON.parse(body.input).symbol);
+    return responder(item.report,item.search)(body);
+  }});
+  const call=(action='',body)=>routeCall(route,admin,'/basket'+action,body,'months=12');
+  const symbols=Object.keys((await call()).data.candidates).slice(0,20);
+  assert.equal((await call('/generate',{symbols,background:true})).status,202);
+  assert.equal((await call()).data.generating,true);
+  assert.equal((await call('/generate',{symbols,background:true})).status,409);
+  release();
+  let state;
+  for(let i=0;i<100;i++) {
+    state=(await call()).data;
+    if(!state.generating)break;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.equal(state.draft.stocks.length,20);
+  assert.equal((await routeCall(route,null,'/preview')).data.preview,null);
+  assert.equal((await call('/publish',{id:state.draft.id})).status,200);
+  assert.equal((await routeCall(route,null,'/preview')).data.preview.holdings.length,6);
+});
+
 function issuerFixture(symbol) {
   const text='PUBLISHED 2026-01-22 Inflation eased. [1]\nPUBLISHED 2026-01-27 ISSUER '+symbol+' Operating cash flow grew. [2]\nSCHEDULED 2026-03-04 Statistical release. [1]';
   const search={searched:true,parts:[{text,annotations:[...text.matchAll(/\[([12])\]/g)].map(m=>({

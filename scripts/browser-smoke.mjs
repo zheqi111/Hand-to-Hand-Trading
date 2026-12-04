@@ -43,6 +43,17 @@ try{
   page.on('pageerror',error=>errors.push(error.message));
   await context.route('https://**/*',route=>route.fulfill({body:'Test provider page',contentType:'text/html'}));
   await page.goto(base);
+  await page.getByRole('link',{name:'Preview the free basket'}).click();
+  await page.getByText('6 of 20 stocks visible').waitFor();
+  assert.match(await page.locator('#preview-status').innerText(),/Illustrative example/);
+  await page.getByLabel('Try a portfolio budget in USD').fill('2500');
+  assert.equal(await page.locator('#preview-rows td').first().textContent(),'$125.00');
+  await page.getByLabel('Try a portfolio budget in USD').fill('0');
+  await page.locator('#preview-budget[aria-invalid=true]').waitFor();
+  assert.equal(await page.locator('#preview-rows td').first().textContent(),'—');
+  await page.getByRole('link',{name:'See the $7.99 monthly plan'}).click();
+  await page.locator('[data-tier="long_term"].is-selected').waitFor();
+  await page.getByRole('link',{name:'Hand to Hand home'}).click();
   await page.getByRole('link',{name:'Explore Day Trade'}).click();
   await page.getByRole('link',{name:'View $26.99 plan'}).click();
   await page.locator('[data-tier="full"].is-selected').waitFor();
@@ -76,6 +87,17 @@ try{
   assert.match(await page.locator('#allocation-status').innerText(),/Cash remaining \$1,000\.01/);
   assert.match(await page.locator('#track-summary').innerText(),/1 of 1 completed baskets beat SPY/);
   assert.match(await page.locator('#track-table').innerText(),/3\.00 pp/);
+  const extraStocks=['CAT','PG','XOM'].map(symbol=>({...stocks[0],symbol,name:symbol,issuerEvidence:{...stocks[0].issuerEvidence,symbol}}));
+  await writeFile(join(folder,'stock.basket-6.json'),JSON.stringify({published:{id:'preview-browser',asOf,
+    through:new Date(Date.now()+259200000).toISOString().slice(0,10),months:6,stocks:[...stocks,...extraStocks]}}));
+  const visitor=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  await visitor.goto(base+'/#basket-preview');
+  await visitor.getByText('1 of 5 stocks visible').waitFor();
+  assert.match(await visitor.locator('#preview-status').innerText(),/Published/);
+  assert.equal(await visitor.locator('#preview-rows tr').count(),1);
+  assert.equal(await visitor.locator('#preview-rows td').textContent(),'$200.00');
+  assert.ok(await visitor.evaluate(()=>document.body.scrollWidth<=innerWidth));
+  await visitor.close();
   await page.goto(base+'/billing');
   await page.getByRole('button',{name:'Manage billing'}).click();
   await page.waitForURL('https://billing.stripe.com/**');

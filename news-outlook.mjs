@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {candidates,stockSelection,researchStockBasket} from './stock-portfolio.mjs';
-import {isStockCandidate} from './public/stock-allocation.js';
+import {currentBasket,isStockCandidate} from './public/stock-allocation.js';
 import {makeFeed} from './paper-feed.mjs';
 import {archiveBasket,measureBasket,trackingView} from './basket-tracking.mjs';
 import {modelResponse} from './analyst.mjs';
@@ -174,6 +174,7 @@ async function readState(file) {
 export function outlookRoutes(root,options={}) {
   const folder = join(root,'news-outlooks');
   const pending = new Map();
+  const basketErrors = new Map();
   let writes = Promise.resolve();
   const quoteCache=new Map();
   const feed=options.trackingFeed || makeFeed();
@@ -228,6 +229,22 @@ export function outlookRoutes(root,options={}) {
     return trackingJob??=refreshTracking().finally(()=>{trackingJob=null;});
   }
   async function route(req,url,json,user) {
+    if (url.pathname==='/api/outlook/preview') {
+      if (req.method!=='GET') return json(405,{error:'This preview is read only.'});
+      const now=clock();
+      const states=await Promise.all(horizons.map(months=>readState(join(folder,'stock.basket-'+months+'.json'))));
+      const baskets=states.map(s=>s.published).filter(b=>currentBasket(b,now))
+        .sort((a,b)=>Date.parse(b.asOf)-Date.parse(a.asOf) || b.months-a.months);
+      for (const basket of baskets) {
+        const eligible=basket.stocks.filter(isStockCandidate);
+        const count=Math.floor(eligible.length/3);
+        if (!count) continue;
+        // The same slice is public for everyone. Never serialize the full report, history or quotes.
+        const holdings=eligible.slice(0,count).map(({symbol,name})=>({symbol,name}));
+        return json(200,{preview:{asOf:basket.asOf,months:basket.months,total:eligible.length,holdings}});
+      }
+      return json(200,{preview:null});
+    }
     const admin = user?.role === 'admin';
     const reader = admin || user?.subscription === 'active';
     if (!reader) return json(user?403:401,{error:'Sign in with an active membership to view long-term research.'});
@@ -246,7 +263,7 @@ export function outlookRoutes(root,options={}) {
       if (basket) {
         response.history=(state.archive || []).map(trackingView);
         response.quotes=await pricesFor(state.published);
-        if (admin) response.candidates=candidates;
+        if (admin) Object.assign(response,{candidates,generating:pending.has(key),generationError:basketErrors.get(key)});
       }
       return json(200,response);
     }
@@ -268,9 +285,14 @@ export function outlookRoutes(root,options={}) {
       }
       if (!pending.has(key) && pending.size) return json(409,{error:'Another outlook is running. Try again when it finishes.'});
       if (!pending.has(key)) {
+        if (basket) basketErrors.delete(key);
         const research=s=>generateOutlook(s,options);
         const job=(basket?researchStockBasket(symbols,selection.months,s=>research({...s,portfolio:true})):research(selection)).then(report=>update(file,state=>{state.draft=report;return report;}));
         pending.set(key,job.finally(()=>pending.delete(key)));
+      }
+      if (basket && body.background===true) {
+        pending.get(key).catch(error=>basketErrors.set(key,error.message));
+        return json(202,{generating:true});
       }
       try {return json(201,{draft:await pending.get(key)});}
       catch (err) {return json(502,{error:err.message});}

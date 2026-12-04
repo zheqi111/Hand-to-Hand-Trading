@@ -9,7 +9,7 @@ export const candidates = {
 };
 
 export function stockSelection(symbols) {
-  if (!Array.isArray(symbols) || symbols.length<2 || symbols.length>8) throw new Error('Choose two to eight different stock tickers.');
+  if (!Array.isArray(symbols) || symbols.length<2 || symbols.length>20) throw new Error('Choose 2 to 20 different stock tickers.');
   const tickers=symbols.map(s=>typeof s==='string'?s.trim().toUpperCase():'');
   if (new Set(tickers).size!==tickers.length || tickers.some(s=>!Object.hasOwn(candidates,s)))
     throw new Error('Choose distinct company stocks from the supported list.');

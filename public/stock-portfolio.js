@@ -5,6 +5,7 @@ const el=id=>document.getElementById(id);
 const usd=cents=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100);
 const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e;};
 let state={},ticket=0,working=false;
+let reviewPoll;
 function describe(stocks,host) {
   host.replaceChildren();
   for (const s of stocks) {
@@ -104,6 +105,7 @@ async function request(months,action='',body) {
   return data;
 }
 async function load() {
+  clearTimeout(reviewPoll);
   const version=++ticket;
   setActivity('running', 'Loading the reviewed basket and SPY history…');
   state={};el('track-record').hidden=true;el('research').replaceChildren();el('allocation').replaceChildren();el('allocation-status').textContent='';el('status').textContent='Loading research…';el('access').hidden=true;el('sizing').hidden=el('review').hidden=true;
@@ -120,11 +122,20 @@ async function load() {
     el('review').hidden=!admin;
     if (admin){
       el('universe').textContent=Object.entries(state.candidates).map(([s,name])=>s+' · '+name).join(', ');
-      el('generate').disabled=!state.canGenerate;
+      el('generate').disabled=!state.canGenerate || state.generating;
       el('admin-status').textContent=state.canGenerate?'':'Configure the server’s research provider to generate a basket.';
       el('publish').hidden=!state.draft;el('withdraw').hidden=!basket;
       const draft=el('draft');describe(state.draft?.stocks || [],draft);
       if (state.draft) draft.prepend(node('h3','Draft for review'));
+      if (state.generating) {
+        el('publish').disabled=true;
+        el('admin-status').textContent='Researching the basket. You can return to this page while the review runs.';
+        setActivity('running',el('admin-status').textContent);
+        reviewPoll=setTimeout(load,10000);
+      } else {
+        el('publish').disabled=false;
+        if (state.generationError) el('admin-status').textContent=state.generationError;
+      }
     }
   } catch(error) {if(version===ticket){setActivity('error', error.message);el('status').textContent=error.message;el('access').hidden=![401,403].includes(error.status);}}
 }
@@ -132,12 +143,12 @@ async function review(action) {
   if (working) return;
   working=true;el('months').disabled=true;
   for (const id of ['generate','publish','withdraw']) el(id).disabled=true;
-  const body=action==='generate'?{symbols:el('symbols').value.split(',')}:{id:(action==='publish'?state.draft:state.published).id};
+  const body=action==='generate'?{symbols:el('symbols').value.split(','),background:true}:{id:(action==='publish'?state.draft:state.published).id};
   el('admin-status').textContent=action==='generate'?'The long-term agent is researching the selected companies…':'Saving review…';
   setActivity('running', el('admin-status').textContent);
   try {await request(el('months').value,'/'+action,body);await load();}
   catch(error){el('admin-status').textContent=error.message;setActivity('error',error.message);}
-  finally {working=false;el('months').disabled=false;el('generate').disabled=!state.canGenerate;el('publish').disabled=el('withdraw').disabled=false;}
+  finally {working=false;el('months').disabled=false;el('generate').disabled=!state.canGenerate || state.generating;el('publish').disabled=Boolean(state.generating);el('withdraw').disabled=false;}
 }
 el('months').onchange=load;el('mode').onchange=allocate;el('budget').oninput=allocate;
 el('budget-form').onsubmit=async e=>{

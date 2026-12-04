@@ -19,7 +19,7 @@
   </div>
   <div class="controls"><label>Research horizon<select id="months"><option value="3">3 months</option><option value="6">6 months</option><option value="12" selected>12 months</option></select></label></div>
   <p id="status" role="status">Loading research…</p>
-  <p id="access" hidden><a href="/billing?plan=long_term">View the Long Term plan or sign in</a></p>
+  <p id="access" hidden><a href="/#basket-preview">Explore the free basket preview</a> or <a href="/billing?plan=long_term">view the Long Term plan and sign in</a>.</p>
   <section id="sizing" hidden aria-label="Portfolio estimate">
     <form id="budget-form" class="controls">
       <label>Available cash in USD<input id="budget" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2500.00" required></label>
@@ -39,7 +39,7 @@
   <p><a href="/research/long-term">Browse long-term outlooks</a></p>
   <section id="review" class="outlook-review" hidden aria-label="Administrator review">
     <h2>Review a stock basket</h2>
-    <p>Research two to eight stocks. Each ticker runs a cited news search and a separate outlook analysis. Members see the basket after publication.</p>
+    <p>Choose 2 to 20 stocks. Each gets a cited news search and outlook. After publication, members see the full research. The public preview shows up to one third of qualifying holdings.</p>
     <label>Tickers, separated by commas<input id="symbols" value="MSFT, JPM, JNJ, CAT, PG, XOM"></label>
     <details><summary>Supported stocks</summary><p id="universe"></p></details>
     <button id="generate">Research basket</button>
