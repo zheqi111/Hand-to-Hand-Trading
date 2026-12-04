@@ -1,0 +1,23 @@
+name: Website demo browser check
+on:
+  push:
+    branches: [website-demo-preview]
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --ignore-scripts
+      - name: Exercise the interactive demo in Chrome
+        env:
+          CHROME_BIN: /usr/bin/google-chrome
+        run: |
+          node demo/preview.mjs &
+          for i in $(seq 1 20); do curl -fsS http://localhost:5173/ -o /dev/null && break; sleep 1; done
+          node demo/smoke.mjs

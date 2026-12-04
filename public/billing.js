@@ -1,6 +1,12 @@
 import {api,accountUI} from './account.js';
 
 const el = id => document.getElementById(id);
+const selectedTier = new URLSearchParams(location.search).get('plan');
+for (const card of document.querySelectorAll('[data-tier]')) {
+  const selected = card.dataset.tier === selectedTier;
+  card.classList.toggle('is-selected', selected);
+  card.querySelector('.plan-choice').hidden = !selected;
+}
 const returned = new URLSearchParams(location.search).get('checkout');
 async function load() {
   const {user,billingConnected}=await accountUI();
@@ -10,6 +16,7 @@ async function load() {
     el('sign-in').hidden=Boolean(user);
     return;
   }
+  for (const link of document.querySelectorAll('.pick-plan')) link.hidden=true;
   let polls=0, busy=false;
   async function refresh() {
     const plan=await api('/api/billing');
@@ -42,6 +49,10 @@ async function load() {
   el('portal').onclick=()=>open('portal');
   if (returned==='canceled') el('billing-message').textContent='You left checkout. You can resume when ready.';
   await refresh();
+  if (location.hash === '#account' && (selectedTier === 'long_term' || selectedTier === 'full')) {
+    const checkout = el(selectedTier === 'long_term' ? 'long-checkout' : 'checkout');
+    if (!checkout.hidden) checkout.focus();
+  }
 }
 function showError(error) {el('billing-message').textContent=error.message;}
 load().catch(showError);

@@ -1,31 +1,30 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Membership and billing | Hand to Hand</title>
-  <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/workspace.css">
-</head>
-<body class="customer"><main class="account-page">
-  <a href="/">Hand to Hand · Member research</a>
-  <h1>Membership and billing</h1>
-  <section class="panel plan" aria-labelledby="plan"><h2 id="plan">Full membership</h2>
-    <strong>$26.99 USD <small>per month</small></strong>
-    <p>Includes the long-term stock portfolio, reviewed trade plans, published outlooks, and the results journal. Your membership renews monthly until canceled.</p>
-    <button id="checkout" class="primary" hidden>Subscribe with Stripe</button>
-  </section>
-  <section class="panel plan" aria-labelledby="long-plan"><h2 id="long-plan">Long-term stock research</h2>
-    <strong>$7.99 USD <small>per month</small></strong>
-    <p>Explore a basket of stocks selected from the long-term agent’s reviewed outlooks. Enter your available cash to see how much goes into each stock.</p>
-    <p><a href="/research/stock-portfolio">Open the stock portfolio</a></p>
-    <button id="long-checkout" class="primary" hidden>Subscribe to long-term research</button>
-  </section>
-  <section class="panel" aria-label="Membership status">
-    <p id="billing-status" role="status">Loading membership…</p>
-    <div class="account-actions">
-      <button id="portal" hidden>Manage billing</button>
-      <a id="sign-in" href="#account" hidden>Sign in or create an account</a>
-    </div>
-    <p id="billing-message" role="status"></p>
-  </section>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Membership and billing | Hand to Hand</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/experience.css"></head>
+<body class="customer billing-page"><header class="site-mast">
+  <div class="mast-inner">
+    <a class="wordmark" href="/" aria-label="Hand to Hand home"><i class="hand-mark" aria-hidden="true"></i>Hand to Hand<span>Trading</span></a>
+    <nav aria-label="Main navigation"><a href="/">Research</a><a href="/billing">Plans</a><a class="account-link" href="/billing#account">Account</a></nav>
+  </div>
+</header>
+<main class="account-page">
+  <div class="billing-intro"><h1>Membership and billing</h1><p>Choose the research you want. Both plans renew monthly until canceled.</p></div>
+  <div class="plan-grid">
+    <section class="panel plan" data-tier="long_term" aria-labelledby="long-plan"><span class="plan-choice" hidden>Selected plan</span><h2 id="long-plan">Long-term stock research</h2>
+      <strong>$7.99 USD <small>per month</small></strong><p>Build a basket around your available cash.</p>
+      <ul><li>Reviewed stock outlooks</li><li>Dollar or whole-share allocations</li><li>Published baskets compared with SPY</li></ul>
+      <a class="strategy-link pick-plan" href="/billing?plan=long_term#account">Choose Long Term</a>
+      <button id="long-checkout" class="primary" hidden>Subscribe to long-term research</button>
+      <a class="plan-preview" href="/research/stock-portfolio">Open the stock portfolio</a>
+    </section>
+    <section class="panel plan" data-tier="full" aria-labelledby="plan"><span class="plan-choice" hidden>Selected plan</span><h2 id="plan">Full membership</h2>
+      <strong>$26.99 USD <small>per month</small></strong><p>Follow reviewed intraday research alongside your long-term basket.</p>
+      <ul><li>Everything in Long Term</li><li>Reviewed options trade plans</li><li>Published outlooks and results journal</li></ul>
+      <a class="strategy-link pick-plan" href="/billing?plan=full#account">Choose Day Trade</a>
+      <button id="checkout" class="primary" hidden>Subscribe with Stripe</button>
+      <a class="plan-preview" href="/agent-lab">Explore the Agent Lab</a>
+    </section>
+  </div>
+  <section class="panel" aria-label="Membership status"><p id="billing-status" role="status">Loading membership…</p><div class="account-actions"><button id="portal" hidden>Manage billing</button><a id="sign-in" href="#account" hidden>Sign in or create an account</a></div><p id="billing-message" role="status"></p></section>
   <section id="account" class="panel" aria-label="Your account"></section>
 </main><script type="module" src="/billing.js"></script></body></html>

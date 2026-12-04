@@ -3,15 +3,23 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Long-term stock portfolio | Hand to Hand</title>
   <link rel="stylesheet" href="/paper-lab.css"><link rel="stylesheet" href="/outlook.css">
-</head><body>
-<header><div class="top"><a class="brand" href="/">Hand to Hand</a><a class="workspace" href="/billing">Membership and billing</a></div></header>
+<link rel="stylesheet" href="/experience.css"></head><body class="agent-page"><header class="site-mast">
+  <div class="mast-inner">
+    <a class="wordmark" href="/" aria-label="Hand to Hand home"><i class="hand-mark" aria-hidden="true"></i>Hand to Hand<span>Trading</span></a>
+    <nav aria-label="Main navigation"><a href="/">Research</a><a href="/billing?plan=long_term">Plans</a><a class="account-link" href="/billing#account">Account</a></nav>
+  </div>
+</header>
 <main class="outlook-page portfolio-page">
-  <p><a href="/research/long-term">← Long-term outlooks</a></p>
+  
   <h1>Long-term stock portfolio</h1>
   <p>Enter the cash you want to allocate. The model targets equal amounts across positive, evidence-backed outlooks. Whole-share estimates require at least two affordable stocks.</p>
+  <div class="activity-panel" data-state="idle">
+    <span class="activity-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <div><strong>Long Term agent</strong><p id="agent-activity" role="status" aria-live="polite">Ready.</p></div>
+  </div>
   <div class="controls"><label>Research horizon<select id="months"><option value="3">3 months</option><option value="6">6 months</option><option value="12" selected>12 months</option></select></label></div>
   <p id="status" role="status">Loading research…</p>
-  <p id="access" hidden><a href="/billing">View plans or sign in</a></p>
+  <p id="access" hidden><a href="/billing?plan=long_term">View the Long Term plan or sign in</a></p>
   <section id="sizing" hidden aria-label="Portfolio estimate">
     <form id="budget-form" class="controls">
       <label>Available cash in USD<input id="budget" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2500.00" required></label>
@@ -27,6 +35,8 @@
     <p>Each basket starts at the close of the next trading session and is measured after 3, 6 and 12 months. Returns include dividend and split adjustments. Cash earns zero. SPY is fully invested.</p>
     <p id="track-summary" role="status"></p><div id="track-table" class="portfolio-scroll"></div>
   </section>
+  <div class="plan-bridge"><div><b>Long-term stock research</b><span>Research for your budget, with published baskets tracked against SPY.</span></div><a class="strategy-link" href="/billing?plan=long_term">View $7.99 plan</a></div>
+  <p><a href="/research/long-term">Browse long-term outlooks</a></p>
   <section id="review" class="outlook-review" hidden aria-label="Administrator review">
     <h2>Review a stock basket</h2>
     <p>Research two to eight stocks. Each ticker runs a cited news search and a separate outlook analysis. Members see the basket after publication.</p>
