@@ -2,6 +2,14 @@
 
 Run one Node 22 or newer process on a persistent filesystem. The included Docker Compose configuration uses Node 24 and Caddy for HTTPS. Accounts, sessions, billing records, journals and research share the app volume. Local development still starts on loopback with `node server.mjs`.
 
+## Lowest-cost private setup
+
+Leave `UW_API_TOKEN` empty and configure only your Alpaca paper account's `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` for the intraday worker. Sign in as administrator, open Agent Lab, choose Forward paper, select SPY or QQQ and choose **Start stock monitor**. During the regular session the server records completed one-minute IEX candles for RSI 14 and volume-weighted price. IEX covers one exchange, so these values can differ from consolidated figures. Check the candle's timestamp.
+
+In **Photo analyst**, save your screenshot, then save the reviewed numerical snapshot in **My GEX data**. Entering the rows manually needs no OpenAI key. The monitor accepts matching-symbol snapshots for less than 30 minutes from the source time. It does not request paid market feeds or create options fills. IEX sessions are excluded from options performance statistics.
+
+When you have SIP and OPRA access and want the options experiment, set `UW_API_TOKEN` on the server and restart. The established full-data strategy uses separate session archives. Before offering market data to subscribers, confirm the provider's terms for your intended display and usage.
+
 ## Configure Stripe and recovery email
 
 1. Copy `.env.example` to a private `.env`. Set `PUBLIC_ORIGIN` to the full public HTTPS origin, such as `https://research.example.com`. Point that hostname at the host. Keep environment files out of version control.

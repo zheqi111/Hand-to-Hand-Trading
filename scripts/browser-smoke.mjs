@@ -104,6 +104,28 @@ try{
   await page.getByRole('button',{name:'Run replay'}).click();
   await page.getByText('Replay complete · 0 closed trades.').waitFor();
   assert.equal(await page.locator('#count').textContent(),'0');
+  // Check the entry point an administrator sees with Basic equity data only.
+  const iexId='SPY-iex-2026-11-16';
+  const {sampleTape}=await import('../public/paper-sample.js');
+  const sample=sampleTape(),frames=sample.frames.slice(0,50).map(f=>({...f,pool:null,quotes:[]}));
+  const monitor={...sample,frames,dataMode:'iex',source:'Alpaca IEX | Stock observations',rules:{stop:15,target:25,balance:10000,dailyLoss:300,fee:.65}};
+  let running=false;
+  await page.route('**/api/paper**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    if(path==='/api/paper/control') running=route.request().postDataJSON().enabled;
+    const info={config:{enabled:running,symbol:'SPY',rules:monitor.rules},feeds:{alpaca:true,whales:false},
+      currentSession:iexId,sessions:running?[iexId]:[],status:running?'Collecting IEX stock candles.':'Stopped'};
+    await route.fulfill({json:path==='/api/paper/session'?monitor:info});
+  });
+  await page.getByRole('button',{name:'Forward paper',exact:true}).click();
+  await page.getByRole('button',{name:'Start stock monitor'}).click();
+  await page.getByText('Alpaca IEX | Stock observations',{exact:true}).waitFor();
+  assert.equal(await page.getByText('RSI 14',{exact:true}).isVisible(),true);
+  assert.equal(await page.locator('#wins').isVisible(),false);
+  assert.equal(await page.locator('#live-target').isVisible(),false);
+  await page.getByRole('button',{name:'Pause stock monitor'}).click();
+  await page.getByRole('button',{name:'Replay',exact:true}).click();
+  assert.equal(await page.locator('#wins').isVisible(),true);
   assert.deepEqual(errors,[]);
   console.log('Browser passed registration, hosted checkout and portal redirects, email reset, login and synthetic replay.');
 }finally{
