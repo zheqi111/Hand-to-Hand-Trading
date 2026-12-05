@@ -9,7 +9,11 @@ for (const card of document.querySelectorAll('[data-tier]')) {
 }
 const returned = new URLSearchParams(location.search).get('checkout');
 async function load() {
-  const {user,billingConnected}=await accountUI();
+  const {user,billingConnected,billingTestMode}=await accountUI();
+  el('sandbox-note').hidden = !billingTestMode;
+  if (!billingConnected || (user && user.role !== 'customer')) {
+    for (const link of document.querySelectorAll('.pick-plan')) link.hidden = true;
+  }
   if (!user || user.role !== 'customer') {
     el('billing-status').textContent=!billingConnected ? 'Checkout is currently unavailable.' :
       user ? 'Sign in with a customer account to subscribe.' : 'Sign in to start or manage your membership.';

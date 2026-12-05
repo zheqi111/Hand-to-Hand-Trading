@@ -18,7 +18,7 @@ try {
     const button = name => app.getByRole('button', {name,exact:true});
     const home = async () => {
       await link('Hand to Hand home').click();
-      await app.getByRole('heading',{name:'See what the models would trade.'}).waitFor();
+      await app.getByRole('heading',{name:'We tell you what to trade.'}).waitFor();
     };
     const fits = async () => assert.ok(await app.locator('body').evaluate(body =>
       body.scrollWidth <= body.ownerDocument.documentElement.clientWidth + 1), 'Page wider than viewport');
@@ -69,10 +69,10 @@ try {
     await fits();
     await link('View $26.99 plan').click();
     await app.locator('[data-tier="full"].is-selected').waitFor();
-    for (const [name, price] of [['Long-term stock research','$7.99 USD per month'],['Full membership','$26.99 USD per month']]) {
+    for (const [name, price] of [['Long Term','$7.99 USD / month'],['Full membership','$26.99 USD / month']]) {
       assert.ok((await app.getByRole('region',{name,exact:true}).innerText()).includes(price));
     }
-    await link('Choose Day Trade').click();
+    await link('Choose Full membership').click();
     await app.locator('#demo-checkout:focus').waitFor();
     assert.match(await app.locator('#demo-selection').innerText(),/\$26\.99 USD per month/);
     await fits();

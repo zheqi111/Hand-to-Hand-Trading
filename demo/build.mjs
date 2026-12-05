@@ -28,7 +28,7 @@ for (const [name, file] of Object.entries(pageFiles)) {
   }
   if (name === 'lab') html = html.replace('<div class="modes" aria-label="Lab mode">', '<div hidden class="modes" aria-label="Lab mode">');
   if (name === 'plans') {
-    html = html.replace(/<section class="panel" aria-label="Membership status">[\s\S]*?<section id="account"[^>]*><\/section>/,
+    html = html.replace(/<div class="desk-account">[\s\S]*?<section id="account"[^>]*><\/section><\/div>/,
       '<section id="demo-checkout" class="panel" tabindex="-1"><h2>Checkout preview</h2><p id="demo-selection" role="status"></p><p>This demo uses sample data. Payments and account creation are disabled.</p></section>');
   }
   html = html.replace(/(<a\b[^<>]*?)href="(\/[^"]*)"/g, (original, prefix, href) => {

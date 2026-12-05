@@ -100,7 +100,7 @@ export function membershipAccounts(root,config,options={}) {
     await ready;
     if (path==='/api/account' && req.method==='GET') {
       json(200,{user:publicUser(await current(req)),adminExists:Boolean(await readRecord(accountPath('admin'))),
-        billingConnected:billing.connected,resetAvailable:Boolean(config.mailKey && config.mailFrom)}); return true;
+        billingConnected:billing.connected, billingTestMode:/^(sk|rk)_test_/.test(config.stripeKey || ''),resetAvailable:Boolean(config.mailKey && config.mailFrom)}); return true;
     }
     if (req.method!=='POST' || path==='/api/account') throw new RequestError(405,'Method unavailable.');
     if (path.endsWith('/logout')) {

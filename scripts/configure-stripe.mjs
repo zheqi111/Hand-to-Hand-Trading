@@ -33,7 +33,7 @@ const portal=await findResource('billing_portal/configurations',c=>c.active && c
     'features[subscription_cancel][enabled]':'true','features[subscription_cancel][mode]':'at_period_end',
     default_return_url:origin+'/billing'},'hth-portal-'+scope);
 const url=origin+'/api/billing/webhook';
-const events=['checkout.session.completed','customer.subscription.created','customer.subscription.updated','customer.subscription.deleted',
+const events=['checkout.session.completed','checkout.session.async_payment_succeeded','customer.subscription.created','customer.subscription.updated','customer.subscription.deleted',
   'customer.subscription.paused','customer.subscription.resumed','invoice.paid','invoice.payment_failed'];
 const params=Object.fromEntries(events.map((v,i)=>['enabled_events['+i+']',v]));
 const hook=await findResource('webhook_endpoints',h=>h.url===url) ||

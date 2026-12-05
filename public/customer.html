@@ -2,33 +2,45 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hand to Hand Trading | Choose your strategy</title>
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/outlook.css"><link rel="stylesheet" href="/experience.css">
+<link rel="stylesheet" href="/research-desk.css">
 </head><body class="customer research-home">
 <header class="site-mast">
   <div class="mast-inner">
     <a class="wordmark" href="/" aria-label="Hand to Hand home"><i class="hand-mark" aria-hidden="true"></i>Hand to Hand<span>Trading</span></a>
-    <nav aria-label="Main navigation"><a href="/">Research</a><a href="/billing">Plans</a><a class="account-link" href="/billing#account">Account</a></nav>
+    <nav aria-label="Main navigation"><a href="/" aria-current="page">Research</a><a href="/billing">Plans</a><a class="account-link" href="/billing#account">Account</a></nav>
   </div>
 </header>
 <main class="home-main">
-<section class="strategy-chooser" aria-labelledby="choose-title">
-  <div class="chooser-heading"><h1 id="choose-title">See what the models would trade.</h1><p>Skip the hours of charts, videos, and headlines. See the stocks, the trade setups, and what would change the call.</p></div>
-  <div class="strategy-grid">
-    <article class="strategy-card long-card">
-      <div class="card-art allocation-art" aria-hidden="true"><div class="orbit"></div><div class="orbit orbit-inner"></div><div class="ring-shadow"></div><div class="allocation-ring"></div></div>
-      <div class="strategy-content"><h2>Long Term</h2><p>A basket of stocks sized to your budget and tracked against SPY.</p>
-      <div class="card-foot"><a class="strategy-link" href="#basket-preview">Preview the free basket</a><a class="price-shortcut" href="/research/stock-portfolio">Explore Long Term</a></div></div>
+<section class="desk-hero" aria-labelledby="choose-title">
+  <div class="desk-lead">
+    <h1 id="choose-title">We tell you what to trade.</h1>
+    <p>Skip the hours of charts, videos, and headlines. See the stocks, the trade setups, and what would change the call.</p>
+    <div class="desk-actions"><a class="desk-button" href="/research/stock-portfolio">Explore Long Term <span aria-hidden="true">↗</span></a><a class="desk-text-link" href="/agent-lab">Explore Day Trade <span aria-hidden="true">↗</span></a></div>
+  </div>
+  <figure class="tape-panel" aria-labelledby="tape-title">
+    <figcaption><div><span class="tape-source">Simulated session</span><h2 id="tape-title">SPY <span>Opening tape</span></h2></div><span class="tape-unit">1 min · USD</span></figcaption>
+    <div class="tape-quote"><output id="tape-close" aria-label="Simulated closing price"></output><span id="tape-delta"></span></div>
+    <canvas id="tape-chart" role="img" aria-label="Simulated SPY price and volume chart">Illustrative SPY minute bars from the Agent Lab replay.</canvas>
+    <div class="tape-controls"><div class="tape-legend"><span>Price</span><span>VWAP</span></div><div role="group" aria-label="Replay duration"><button type="button" data-minutes="30" aria-pressed="true">30 min</button><button type="button" data-minutes="90" aria-pressed="false">90 min</button></div></div>
+  </figure>
+</section>
+<section class="desk-strategies" aria-labelledby="strategies-title">
+  <h2 id="strategies-title">Choose your research</h2>
+  <div class="desk-paths">
+    <article><div class="path-heading"><h3>Long Term</h3><span>$7.99 <small>/ month</small></span></div>
+      <p>Build a stock basket around your budget. Track the published holdings against the S&amp;P 500 through SPY.</p>
+      <a class="desk-text-link" href="#basket-preview">Preview the free basket <span aria-hidden="true">↓</span></a>
     </article>
-    <article class="strategy-card day-card">
-      <div class="card-art candle-art" aria-hidden="true"><div class="candle-field"><i class="up" style="--floor:20%;--body:12%"></i><i class="up" style="--floor:26%;--body:16%"></i><i class="down" style="--floor:28%;--body:9%"></i><i class="up" style="--floor:30%;--body:18%"></i><i class="up" style="--floor:43%;--body:13%"></i><i class="down" style="--floor:37%;--body:15%"></i><i class="down" style="--floor:30%;--body:8%"></i><i class="up" style="--floor:28%;--body:16%"></i><i class="up" style="--floor:40%;--body:21%"></i><i class="down" style="--floor:45%;--body:14%"></i><i class="up" style="--floor:48%;--body:9%"></i><i class="up" style="--floor:55%;--body:19%"></i><i class="down" style="--floor:60%;--body:10%"></i><i class="up" style="--floor:62%;--body:14%"></i><i class="down" style="--floor:65%;--body:7%"></i><i class="up" style="--floor:65%;--body:10%"></i></div></div>
-      <div class="strategy-content"><h2>Day Trade</h2><p>Follow a setup from entry to exit. Replay it to see when the signal holds or breaks.</p>
-      <div class="card-foot"><a class="strategy-link" href="/agent-lab">Explore Day Trade</a><a class="price-shortcut" href="/billing?plan=full">USD $26.99 / mo</a></div></div>
+    <article><div class="path-heading"><h3>Day Trade</h3><span>$26.99 <small>/ month</small></span></div>
+      <p>Follow a reviewed options setup from entry to exit. Replay minute bars to see where the signal held or broke.</p>
+      <a class="desk-text-link" href="/billing?plan=full">See Full membership <span aria-hidden="true">↗</span></a>
     </article>
   </div>
 </section>
 <section id="basket-preview" class="basket-preview" aria-labelledby="preview-title" tabindex="-1">
   <div class="preview-intro"><h2 id="preview-title">Inside the long-term basket</h2>
     <p>Explore a free slice of the portfolio. Each stock has an equal target weight across the full basket.</p>
-    <a class="strategy-link" href="/billing?plan=long_term">See the $7.99 monthly plan</a>
+    <a class="desk-button" href="/billing?plan=long_term">See the $7.99 monthly plan</a>
   </div>
   <div class="preview-sheet">
     <p id="preview-status" role="status">Loading the latest basket…</p>

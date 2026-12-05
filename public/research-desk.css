@@ -1,0 +1,113 @@
+/* The public research and membership pages share an editorial layout. */
+.customer.research-home, .customer.billing-page {
+  --paper: #f8f7f2;
+  --type: #182d30;
+  --muted: #4e6263;
+  --rule: #c6cfca;
+  --action: #155c50;
+  --serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  background: var(--paper);
+  color: var(--type);
+  color-scheme: light;
+  font-family: "DM Sans", "Segoe UI", sans-serif;
+}
+:is(.research-home,.billing-page) .site-mast {background:var(--paper);border-bottom:1px solid var(--rule)}
+:is(.research-home,.billing-page) .mast-inner {min-height:70px}
+:is(.research-home,.billing-page) .site-mast .wordmark {color:var(--type)}
+:is(.research-home,.billing-page) .wordmark span {color:var(--muted)}
+:is(.research-home,.billing-page) .hand-mark::before,
+:is(.research-home,.billing-page) .hand-mark::after {background:var(--action)}
+:is(.research-home,.billing-page) .site-mast nav a {color:var(--muted)}
+:is(.research-home,.billing-page) .site-mast .account-link {border-radius:3px;border-color:var(--rule);color:var(--type)}
+:is(.research-home,.billing-page) .site-mast nav a:hover {color:var(--action);text-decoration:underline;text-underline-offset:4px}
+:is(.research-home,.billing-page) .site-mast nav [aria-current="page"] {color:var(--action);font-weight:700}
+.desk-hero {display:grid;grid-template-columns:minmax(0,.96fr) minmax(0,1.04fr);align-items:center;gap:clamp(2rem,5vw,5rem);padding:clamp(2.6rem,6vw,5.7rem) 0}
+.desk-lead h1,.billing-page .billing-intro h1,.research-home .preview-intro h2 {
+  color:var(--type);font:normal clamp(3.1rem,6.1vw,5.7rem)/.99 var(--serif);letter-spacing:-.055em;
+}
+.desk-lead h1 {max-width:11ch;margin:0;text-wrap:balance}
+.desk-lead p,.billing-page .billing-intro p,.preview-intro p {color:var(--muted);font-size:1.06rem;line-height:1.65;max-width:45ch}
+.desk-actions {display:flex;align-items:center;gap:1.4rem;flex-wrap:wrap;margin-top:1.6rem}
+.desk-button,.billing-page .account-page a.pick-plan,.billing-page .plan .primary {
+  display:inline-flex;align-items:center;justify-content:center;column-gap:.75rem;min-height:44px;padding:.72rem 1.15rem;border:1px solid var(--action);border-radius:3px;background:var(--action);color:white;font:600 .95rem/1.35 "Segoe UI",sans-serif;text-decoration:none;
+}
+.desk-button:hover,.billing-page .account-page a.pick-plan:hover,.billing-page .plan .primary:hover {background:#0b473d;color:white}
+.desk-text-link {color:var(--action);font-size:.95rem;font-weight:650;text-decoration:underline;text-underline-offset:.28rem}
+.desk-text-link span {display:inline-block;margin-left:.3rem}
+.tape-panel {margin:0;padding:clamp(1rem,2.4vw,1.85rem);border:1px solid #253e43;border-radius:5px;background:#13282d;color:#f3f5ee;box-shadow:0 12px 28px #0d242312;color-scheme:dark}
+.tape-panel figcaption,.tape-controls,.path-heading {display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.tape-source,.tape-unit,.tape-legend,.tape-controls button,.path-heading small {font:500 .73rem/1.4 Consolas,"Courier New",monospace}
+.tape-source {display:block;color:#b4d0c8;letter-spacing:.09em;text-transform:uppercase}
+.tape-panel h2 {font:600 1.55rem/1.3 "Segoe UI",sans-serif;color:#f5f7f1;margin:.28rem 0 0;letter-spacing:-.035em}
+.tape-panel h2 span {font-weight:400;color:#bfd0d1;font-size:1.02rem;letter-spacing:0;margin-left:.34rem}
+.tape-unit {color:#b9c8c9;white-space:nowrap}
+.tape-quote {display:flex;gap:.85rem;align-items:baseline;margin:.8rem 0 .2rem;font-variant-numeric:tabular-nums;min-height:2.45rem}
+.tape-quote output {font:500 2.05rem/1.1 var(--serif);color:white}
+.tape-quote span {color:#bdcbc8;font:500 .75rem/1.4 Consolas,monospace}
+#tape-chart {width:100%;height:clamp(150px,13vw,195px);display:block}
+.tape-controls {border-top:1px solid #3a5053;padding-top:.7rem;margin-top:.45rem}
+.tape-legend {display:flex;gap:.9rem;color:#cedbd9}
+.tape-legend span::before {content:"";display:inline-block;width:10px;height:3px;background:#7dd6c3;vertical-align:middle;margin-right:.3rem}
+.tape-legend span+span::before {background:#e9bd75}
+.tape-controls [role=group] {display:flex;gap:.15rem}
+.tape-controls button {min-height:32px;padding:.3rem .55rem;background:transparent;color:#ccdbd8;border:1px solid transparent;border-radius:3px;cursor:pointer}
+.tape-controls button[aria-pressed=true] {border-color:#657d7d;color:white;background:#2b4348}
+.desk-strategies {padding:1.3rem 0 0;border-top:2px solid var(--type)}
+.desk-strategies>h2 {color:var(--type);font:650 .85rem/1.4 "Segoe UI",sans-serif;letter-spacing:.02em;margin:0 0 1.2rem}
+.desk-paths {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#f0f2eb;border:1px solid var(--rule);border-radius:4px}
+.desk-paths article {display:flex;flex-direction:column;align-items:flex-start;padding:clamp(1.2rem,2.7vw,2rem)}
+.desk-paths article+article {border-left:1px solid var(--rule)}
+.path-heading {align-items:baseline;width:100%}
+.desk-paths .desk-text-link {margin-top:auto}
+.path-heading h3,.billing-page .plan h2 {font:normal clamp(1.75rem,2.8vw,2.65rem)/1.1 var(--serif);letter-spacing:-.04em;color:inherit;margin:0}
+.path-heading>span {color:var(--type);font-weight:650;font-variant-numeric:tabular-nums}
+.path-heading small {display:inline;color:var(--muted)}
+.desk-paths p {color:var(--muted);font-size:1rem;line-height:1.6;margin:.7rem 0 1.15rem;max-width:46ch}
+.research-home .basket-preview {border-color:var(--rule);margin:2.5rem 0 0;padding:clamp(2.2rem,5vw,4.1rem) 0}
+.research-home .preview-intro h2 {font-size:clamp(2.2rem,4.3vw,3.8rem)}
+.research-home .preview-sheet {background:white;border:1px solid var(--rule);border-top:3px solid var(--action);border-radius:3px;--ink:var(--type);--secondary:var(--muted);--edge:var(--rule)}
+.preview-sheet p {color:var(--muted)}
+.research-home .preview-sheet input {background:var(--paper);color:var(--type);border:1px solid #8c9b95;border-radius:3px}
+.research-home .research-drawer {border-color:var(--rule)}
+.research-home .research-drawer>summary,.research-home .home-footer a {color:var(--type)}
+.research-home .research-shelf {background:#151f22;color:#eef2ea;color-scheme:dark;padding:clamp(.8rem,2vw,1.4rem)}
+.research-home .home-footer {color:var(--muted);font-size:.85rem}
+.billing-page .billing-intro {margin:clamp(2.1rem,5vw,4rem) 0 1.8rem}
+.billing-page .billing-intro h1 {margin:0;font-size:clamp(2.7rem,5.4vw,4.75rem)}
+.billing-page .billing-intro p {max-width:64ch}
+.billing-page .billing-intro #sandbox-note {width:fit-content;background:#f3ead3;border:1px solid #decfa9;color:#5c4a28;padding:.35rem .65rem;font-size:.86rem}
+.billing-page .plan-grid {gap:1rem}
+.billing-page .plan-grid .plan {background:#fff;color:var(--type);border:1px solid var(--rule);border-top:4px solid var(--action);border-radius:4px;box-shadow:none}
+.billing-page .plan-grid .plan[data-tier="full"] {background:#152b30;color:#f2f5ef;border-color:#213a3e;border-top-color:#deba7c;--muted:#bdcecc;--action:#b6e2c9}
+.billing-page .plan-grid .plan.is-selected {outline:2px solid #447569;outline-offset:2px}
+.billing-page .plan h2 {color:inherit;margin:0 0 .8rem}
+.billing-page .plan strong {font-size:clamp(2rem,3.5vw,3rem);color:inherit;line-height:1.25}
+.billing-page .plan strong small,.billing-page .plan p,.billing-page .plan ul {color:var(--muted)}
+.billing-page .plan .plan-choice {order:-1;color:var(--action);font:650 .8rem/1.4 "Segoe UI",sans-serif;margin-bottom:.5rem}
+.billing-page .plan li {color:var(--muted)}
+.billing-page .plan ul {list-style:disc;padding-left:1.25rem;margin-bottom:1.5rem}
+.billing-page .plan-preview,.billing-page .account-page a:not(.pick-plan) {color:var(--action);text-decoration:underline;text-underline-offset:3px}
+.billing-page .plan[data-tier="full"] :is(.pick-plan,.primary) {background:#b6e2c9;color:#17362c;border-color:#b6e2c9}
+.billing-page .account-page .plan[data-tier="full"] :is(.pick-plan,.primary):hover {background:#d4efdf;color:#17362c}
+.desk-account {display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:1rem;margin:1.4rem 0}
+.billing-page .desk-account .panel {margin:0;background:transparent;border:0;border-top:1px solid var(--rule);border-radius:0;padding:1.35rem 0}
+.billing-page .desk-account h2 {color:var(--type);font-size:1.35rem;font-weight:600;margin:0 0 1rem}
+.billing-page .desk-account p,.billing-page .desk-account label {color:var(--muted);font-size:.96rem}
+.billing-page .desk-account input,.billing-page .desk-account button {font:inherit;min-height:44px;padding:.55rem .8rem;border:1px solid #899b96;border-radius:3px;color:var(--type);background:white}
+.billing-page .desk-account button.primary {background:var(--action);color:white;border-color:var(--action)}
+:is(.research-home,.billing-page) :is(a,button,button.primary,input,summary):focus-visible {outline:3px solid #bb7133;outline-offset:3px}
+@media(max-width:760px) {
+  .desk-hero,.desk-account {grid-template-columns:minmax(0,1fr)}
+  .desk-hero {gap:1.7rem;padding:2.3rem 0}
+  .desk-lead h1 {max-width:14ch}
+  .desk-paths {grid-template-columns:minmax(0,1fr)}
+  .desk-paths article+article {border:0;border-top:1px solid var(--rule)}
+  .desk-actions {margin-top:1.15rem}
+  :is(.research-home,.billing-page) .mast-inner {min-height:58px}
+  .billing-page .plan-grid {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:380px) {
+  .path-heading {align-items:flex-start;flex-direction:column;gap:.35rem}
+  .tape-panel {padding:.8rem}
+  .tape-legend {gap:.5rem}
+}

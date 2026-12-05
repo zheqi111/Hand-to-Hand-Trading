@@ -87,6 +87,19 @@ test('public origin, HTTPS sessions, protected billing routes and persistence',a
   assert.equal((await w.call('/api/billing',{session})).status,401);
 });
 
+test('public demo serves its offline bundle and isolates it from billing', async t => {
+  const w = await workspace(t);
+  for (const path of ['/demo', '/demo/', '/demo/index.html']) {
+    const response = await w.call(path);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get('content-security-policy'), /connect-src 'none'/);
+    assert.match(await response.text(), /Hand to Hand Trading \| Interactive demo/);
+  }
+  assert.equal((await w.call('/demo', {method:'HEAD'})).status, 200);
+  assert.equal((await w.call('/demo', {method:'POST'})).status, 405);
+  assert.match((await w.call('/billing')).headers.get('content-security-policy'), /script-src 'self';/);
+});
+
 test('checkout validates USD 26.99 monthly, binds customer, and reuses open sessions across restart',async t=>{
   const w=await workspace(t), session=await w.register();
   const buy=()=>w.call('/api/billing/checkout',{session,body:{price:'wrong',customer:'cus_other',amount:1}});
