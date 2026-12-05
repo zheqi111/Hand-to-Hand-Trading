@@ -28,12 +28,22 @@
     </form>
     <p id="allocation-status" role="status"></p>
     <div id="allocation" class="portfolio-scroll"></div>
+    <section id="research-tools" hidden aria-labelledby="research-heading">
+      <h2 id="research-heading">Company research</h2>
+      <div class="controls">
+        <label>Find a company<input type="search" id="research-query" placeholder="Company or ticker"></label>
+        <label>Company evidence<select id="evidence-filter"><option value="all">All reports</option><option value="linked">With linked evidence</option><option value="missing">Without linked evidence</option></select></label>
+        <button type="button" id="expand-reports">Expand visible reports</button>
+        <button type="button" id="collapse-reports">Collapse visible reports</button>
+      </div>
+      <p role="status" id="report-count"></p>
+    </section>
     <section id="research" aria-label="Stock research"></section>
   </section>
   <section hidden id="track-record" aria-label="Published basket performance">
     <h2>Published baskets vs SPY</h2>
     <p>Each basket starts at the close of the next trading session and is measured after 3, 6 and 12 months. Returns include dividend and split adjustments. Cash earns zero. SPY is fully invested.</p>
-    <p id="track-summary" role="status"></p><div id="track-table" class="portfolio-scroll"></div>
+    <label class="checkpoint-filter">Show checkpoints <select id="checkpoint"><option value="all">All checkpoints</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></label><p id="track-summary" role="status"></p><div id="track-table" class="portfolio-scroll"></div>
   </section>
   <div class="plan-bridge"><div><b>Long-term stock research</b><span>Research for your budget, with published baskets tracked against SPY.</span></div><a class="strategy-link" href="/billing?plan=long_term">View $7.99 plan</a></div>
   <p><a href="/research/long-term">Browse long-term outlooks</a></p>

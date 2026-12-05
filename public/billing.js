@@ -11,6 +11,7 @@ const returned = new URLSearchParams(location.search).get('checkout');
 async function load() {
   const {user,billingConnected,billingTestMode}=await accountUI();
   el('sandbox-note').hidden = !billingTestMode;
+  el('checkout-notice').hidden = billingConnected;
   if (!billingConnected || (user && user.role !== 'customer')) {
     for (const link of document.querySelectorAll('.pick-plan')) link.hidden = true;
   }

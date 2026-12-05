@@ -111,3 +111,45 @@
   .tape-panel {padding:.8rem}
   .tape-legend {gap:.5rem}
 }
+
+.desk-lead h1 em {font-weight:inherit;color:var(--action)}
+.desk-actions .desk-text-link {display:inline-flex;align-items:center;gap:.55rem;padding:.7rem 1rem;border:1px solid var(--action);border-radius:3px;text-decoration:none;min-height:44px}
+.tape-legend span:nth-child(3)::before {background:#4d7478;height:7px}
+.tape-legend abbr {text-decoration:underline dotted;text-underline-offset:.18em}
+.path-heading h3 {display:flex;align-items:center;gap:.5rem}
+.strategy-symbol {width:1.65rem;height:1.65rem;border-radius:4px;flex:none;border:1px solid #b8cdc3}
+.basket-symbol {background:conic-gradient(#377361 25%,#c4d4b4 0 50%,#709682 0 75%,#e5eadb 0);background-size:50% 50%}
+.trade-symbol {background:linear-gradient(120deg,transparent 33%,#307566 34% 41%,transparent 42%),repeating-linear-gradient(90deg,#e1eae3 0 5px,#9db9a8 5px 7px)}
+.budget-presets {display:flex;gap:.5rem;flex-wrap:wrap;margin:.65rem 0}
+.budget-presets button {color:var(--action);background:white;border:1px solid #a2b4ac;border-radius:4px;min-height:36px;padding:.3rem .7rem;font:600 .84rem system-ui}
+.budget-presets button:hover {background:#e7f0e9}
+@media(max-width:430px){.tape-controls {flex-wrap:wrap}}
+
+.skip-desk {position:absolute;left:1rem;top:.5rem;transform:translateY(-160%);background:white;color:#164f43;padding:.65rem 1rem;z-index:5}
+.skip-desk:focus {transform:none}
+.plan-guide {border-bottom:1px solid var(--rule);padding:1rem 0}
+.plan-grid+.plan-guide {margin-top:1rem}
+.plan-guide summary {cursor:pointer;font:600 1rem/1.5 system-ui;color:var(--type)}
+.plan-guide table {border-collapse:collapse;width:100%;margin:1rem 0;font-size:clamp(.8rem,2vw,1rem)}
+.plan-guide :is(th,td) {padding:.6rem .4rem;border-bottom:1px solid var(--rule);text-align:left;color:var(--type)}
+.plan-guide p,.billing-page .checkout-notice {color:var(--muted);max-width:68ch}
+.billing-page .checkout-notice {border-left:3px solid #96702d;padding:.6rem 1rem;background:#f1ebdc}
+.billing-page .desk-account #account {background:#fff;border:1px solid var(--rule);border-radius:5px;padding:clamp(1rem,3vw,2rem)}
+.billing-page .desk-account #account input {width:100%;box-sizing:border-box}
+
+.session-extremes {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;border-top:1px solid #3a5053;margin-top:.65rem;padding-top:.7rem;font: .78rem/1.5 system-ui;color:#d5e3df}
+.session-extremes b {color:white;font-variant-numeric:tabular-nums}
+.session-extremes label {margin-left:auto;cursor:pointer}.session-extremes input {accent-color:#84c9b8}
+.minute-inspector {margin-top:.6rem;color:#e9f1ec;font-size:.84rem}
+.minute-inspector summary {cursor:pointer;padding:.35rem 0}.minute-inspector label,.minute-inspector output {display:block;margin:.4rem 0}
+.minute-inspector input {width:100%;accent-color:#8ed3bd}.minute-inspector output {font-variant-numeric:tabular-nums}
+
+.basket-tools {display:flex;align-items:end;justify-content:space-between;flex-wrap:wrap;gap:.6rem;margin:1rem 0}
+.basket-tools select,.basket-tools button {background:white;color:var(--action);border:1px solid #a1b4ac;border-radius:3px;padding:.5rem;font:inherit;font-size:.84rem}
+.basket-tools select {display:block;margin-top:.25rem}.basket-tools button:disabled {opacity:.55}
+.basket-coverage {margin:1rem 0 .4rem;color:var(--type);font-size:.94rem}
+.basket-coverage progress {display:block;width:100%;height:.5rem;margin-top:.5rem;accent-color:var(--action)}
+.budget-presets button[aria-pressed=true] {background:var(--action);border-color:var(--action);color:white}
+.minute-actions {display:flex;flex-wrap:wrap;gap:.5rem}.minute-actions button:disabled {opacity:.45}.basket-tools input[type=search] {max-width:100%;padding:.5rem;font:inherit}.basket-tools [hidden] {display:none}#holding-results:empty,#remaining-allocation:empty {display:none}
+
+.billing-shortcuts{display:flex;gap:1.2rem;flex-wrap:wrap}.billing-shortcuts a{color:inherit;text-underline-offset:.25em}.billing-help{margin-block:2rem}.billing-help h2{font-size:1.3rem}
