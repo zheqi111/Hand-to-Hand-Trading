@@ -1,6 +1,8 @@
 import {loadJournal} from './journal-ui.js';
 import {loadBasketPreview} from './basket-preview.js';
 import {api,accountUI,reportCard,el} from './account.js';
+import {showOpeningTape} from './opening-tape.js';
+showOpeningTape();
 void loadBasketPreview();
 const drawer=document.querySelector('#member-workspace');
 function openLinkedSection(){
