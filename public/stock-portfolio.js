@@ -10,6 +10,8 @@ function describe(stocks,host) {
   host.replaceChildren();
   for (const s of stocks) {
     const details=document.createElement('details');
+    details.dataset.company = (s.symbol + ' ' + s.name).toLowerCase();
+    details.dataset.evidence = s.issuerEvidence ? 'linked' : 'missing';
     details.append(node('summary',s.symbol+' · '+s.name+' · '+s.direction),node('p',s.thesis),node('h4','Downside case'),node('p',s.risk));
     if (s.issuerEvidence) {
       details.append(node('h4','Company evidence'),node('p',s.issuerEvidence.published+' · '+s.issuerEvidence.fact));
@@ -28,6 +30,26 @@ function describe(stocks,host) {
     host.append(details);
   }
 }
+function filterReports() {
+  const query = el('research-query').value.trim().toLowerCase();
+  const evidence = el('evidence-filter').value;
+  const reports = [...el('research').children];
+  let visible = 0;
+  for (const report of reports) {
+    report.hidden = !report.dataset.company.includes(query) || (evidence !== 'all' && report.dataset.evidence !== evidence);
+    if (!report.hidden) visible++;
+  }
+  el('report-count').textContent = visible ? visible + ' of ' + reports.length + ' reports shown.' : 'No reports match this search.';
+  el('expand-reports').disabled = el('collapse-reports').disabled = visible === 0;
+}
+el('research-query').oninput = el('evidence-filter').onchange = filterReports;
+for (const id of ['expand-reports','collapse-reports']) {
+  el(id).onclick = () => {
+    for (const report of el('research').children) {
+      if (!report.hidden) report.open = id === 'expand-reports';
+    }
+  };
+}
 function showHistory() {
   const history=state.history || [],host=el('track-table'),summary=el('track-summary');
   host.replaceChildren();
@@ -45,6 +67,7 @@ function showHistory() {
     for (const months of [3,6,12]) {
       const result=benchmarkAllocation(record,budget,mode,months);
       if (result && months===record.months) {mature++;if(result.excess>1e-12)beats++;}
+      if (el('checkpoint').value !== 'all' && Number(el('checkpoint').value) !== months) continue;
       const row=body.insertRow(),mark=record.marks[months];
       const allocation=result?[...result.positions.map(p=>p.symbol+' '+usd(p.amount)),'Cash '+usd(result.cash)].join(', '):null;
       for (const value of [record.trackedAt.slice(0,10)+(record.publishedAt?'':' / first observed'),record.entry?.date || 'Pending',
@@ -57,6 +80,7 @@ function showHistory() {
     ' completed baskets beat SPY at the selected research horizon. '+(history.length-mature)+' awaiting a result.';
   host.append(table);
 }
+el('checkpoint').addEventListener('change', showHistory);
 function allocate() {
   showHistory();
   const host=el('allocation'),status=el('allocation-status');
@@ -70,6 +94,22 @@ function allocate() {
     const budget=budgetCents(el('budget').value),mode=el('mode').value;
     const {rows,cash,reason}=allocateBasket(state.published,budget,mode,state.quotes);
     status.textContent=(reason?reason+' ':'')+'Allocated '+usd(budget-cash)+' · Cash remaining '+usd(cash)+'.';
+    const funded = rows.filter(row => row.amount > 0);
+    const summary = document.createElement('dl');
+    summary.className = 'allocation-summary';
+    const largest = Math.max(0, ...funded.map(row => row.amount));
+    const leaders = funded.filter(row => row.amount === largest);
+    const largestLabel = leaders.length === 1 ? leaders[0].stock.symbol : leaders.length + ' tied';
+    for (const [label, value] of [
+      ['Stocks funded', String(funded.length)],
+      ['Budget invested', ((budget - cash) / budget * 100).toFixed(1) + '%'],
+      ['Largest position', largest ? usd(largest) + ' · ' + largestLabel : 'None']
+    ]) {
+      const item = document.createElement('div');
+      item.append(node('dt', label), node('dd', value));
+      summary.append(item);
+    }
+    host.append(summary);
     if (!rows.length) { setActivity('complete', reason || 'No allocation available.'); return; }
     const chart = document.createElement('div');
     chart.className = 'allocation-chart';
@@ -95,6 +135,7 @@ function allocate() {
         node('td',r.priceCents?usd(r.priceCents)+' · '+new Date(r.at).toLocaleString():'Price unavailable'));
       row.append(node('td',usd(r.amount)));
     }
+    table.createCaption().textContent = mode === 'whole' ? 'Estimated whole-share purchases' : 'Fractional dollar targets';
     host.append(table,node('p',mode==='whole'?'Estimated using the latest available Alpaca IEX trade within four days. Unpriced allocations stay in cash. If equal targets would fund only one name, the model tries an affordable pair first.':'Dollar targets assume your brokerage supports fractional purchases. Your budget stays in this browser.'));
   } catch(error) {status.textContent=error.message;setActivity('error',error.message);}
 }
@@ -108,6 +149,7 @@ async function load() {
   clearTimeout(reviewPoll);
   const version=++ticket;
   setActivity('running', 'Loading the reviewed basket and SPY history…');
+  el('research-tools').hidden = true;
   state={};el('track-record').hidden=true;el('research').replaceChildren();el('allocation').replaceChildren();el('allocation-status').textContent='';el('status').textContent='Loading research…';el('access').hidden=true;el('sizing').hidden=el('review').hidden=true;
   el('admin-status').textContent='';
   try {
@@ -116,7 +158,11 @@ async function load() {
     state=result;const basket=state.published,admin=Object.hasOwn(state,'draft');
     el('status').textContent=basket?'Published research as of '+basket.asOf.slice(0,10)+' · '+basket.months+' month outlook.':'No reviewed stock basket has been published for this horizon yet.';
     el('track-record').hidden=false;el('sizing').hidden=!basket && !state.history?.length;
-    if (basket) describe(basket.stocks,el('research'));
+    if (basket) {
+      describe(basket.stocks,el('research'));
+      filterReports();
+      el('research-tools').hidden = false;
+    }
     setActivity('idle', basket ? 'Reviewed basket ready. Enter a budget to size your holdings.' : 'No reviewed basket for this horizon.');
     allocate();
     el('review').hidden=!admin;

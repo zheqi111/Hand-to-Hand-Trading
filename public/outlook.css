@@ -23,3 +23,5 @@
 .portfolio-page summary{cursor:pointer}.portfolio-page details a{margin-right:.75rem}
 .portfolio-scroll{overflow-x:auto}.portfolio-scroll table{width:100%;min-width:18rem;border-collapse:collapse}
 .portfolio-scroll th,.portfolio-scroll td{text-align:left;padding:.7rem;border-bottom:1px solid var(--line)}
+
+.allocation-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:1rem;margin:1rem 0;padding:1rem;border:1px solid currentColor;border-radius:.6rem}.allocation-summary dt{font-size:.85rem}.allocation-summary dd{margin:.35rem 0 0;font-size:1.2rem;font-weight:650;font-variant-numeric:tabular-nums}.checkpoint-filter{display:inline-flex;align-items:center;gap:.7rem}.portfolio-scroll caption{text-align:left;font-weight:650;padding:.8rem 0}

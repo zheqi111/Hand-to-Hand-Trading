@@ -4,34 +4,36 @@
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/outlook.css"><link rel="stylesheet" href="/experience.css">
 <link rel="stylesheet" href="/research-desk.css">
 </head><body class="customer research-home">
-<header class="site-mast">
+<a class="skip-desk" href="#main-content">Skip to content</a><header class="site-mast">
   <div class="mast-inner">
     <a class="wordmark" href="/" aria-label="Hand to Hand home"><i class="hand-mark" aria-hidden="true"></i>Hand to Hand<span>Trading</span></a>
     <nav aria-label="Main navigation"><a href="/" aria-current="page">Research</a><a href="/billing">Plans</a><a class="account-link" href="/billing#account">Account</a></nav>
   </div>
 </header>
-<main class="home-main">
+<main id="main-content" tabindex="-1" class="home-main">
 <section class="desk-hero" aria-labelledby="choose-title">
   <div class="desk-lead">
-    <h1 id="choose-title">We tell you what to trade.</h1>
-    <p>Skip the hours of charts, videos, and headlines. See the stocks, the trade setups, and what would change the call.</p>
+    <h1 id="choose-title">We tell you <em>what to trade.</em></h1>
+    <p>Build a stock basket around your budget, or study an intraday options setup with its entry, target, and exit conditions.</p>
     <div class="desk-actions"><a class="desk-button" href="/research/stock-portfolio">Explore Long Term <span aria-hidden="true">↗</span></a><a class="desk-text-link" href="/agent-lab">Explore Day Trade <span aria-hidden="true">↗</span></a></div>
   </div>
   <figure class="tape-panel" aria-labelledby="tape-title">
-    <figcaption><div><span class="tape-source">Simulated session</span><h2 id="tape-title">SPY <span>Opening tape</span></h2></div><span class="tape-unit">1 min · USD</span></figcaption>
+    <figcaption><div><span class="tape-source">Simulated session</span><h2 id="tape-title">SPY <span>Opening tape</span></h2></div><span class="tape-unit">1 min · USD · ET</span></figcaption>
     <div class="tape-quote"><output id="tape-close" aria-label="Simulated closing price"></output><span id="tape-delta"></span></div>
     <canvas id="tape-chart" role="img" aria-label="Simulated SPY price and volume chart">Illustrative SPY minute bars from the Agent Lab replay.</canvas>
-    <div class="tape-controls"><div class="tape-legend"><span>Price</span><span>VWAP</span></div><div role="group" aria-label="Replay duration"><button type="button" data-minutes="30" aria-pressed="true">30 min</button><button type="button" data-minutes="90" aria-pressed="false">90 min</button></div></div>
+    <div class="tape-controls"><div class="tape-legend"><span>Price</span><span><abbr title="Volume-weighted average price">VWAP</abbr></span><span>Volume</span></div><div role="group" aria-label="Replay duration"><button type="button" data-minutes="30" aria-pressed="true">30 min</button><button type="button" data-minutes="90" aria-pressed="false">90 min</button></div></div>
+    <div class="session-extremes"><span>Session low <b id="session-low"></b></span><span>Session high <b id="session-high"></b></span><label><input type="checkbox" id="show-average" checked> Show VWAP</label></div>
+    <details class="minute-inspector"><summary>Inspect a minute</summary><label for="minute-index">Replay minute</label><input id="minute-index" type="range" min="1" max="30" value="30"><div class="minute-actions"><button type="button" id="minute-back">Previous minute</button><button type="button" id="minute-next">Next minute</button></div><output for="minute-index" id="minute-reading"></output></details>
   </figure>
 </section>
 <section class="desk-strategies" aria-labelledby="strategies-title">
   <h2 id="strategies-title">Choose your research</h2>
   <div class="desk-paths">
-    <article><div class="path-heading"><h3>Long Term</h3><span>$7.99 <small>/ month</small></span></div>
+    <article><div class="path-heading"><h3><i class="strategy-symbol basket-symbol" aria-hidden="true"></i>Long Term</h3><span>$7.99 <small>/ month</small></span></div>
       <p>Build a stock basket around your budget. Track the published holdings against the S&amp;P 500 through SPY.</p>
       <a class="desk-text-link" href="#basket-preview">Preview the free basket <span aria-hidden="true">↓</span></a>
     </article>
-    <article><div class="path-heading"><h3>Day Trade</h3><span>$26.99 <small>/ month</small></span></div>
+    <article><div class="path-heading"><h3><i class="strategy-symbol trade-symbol" aria-hidden="true"></i>Day Trade</h3><span>$26.99 <small>/ month</small></span></div>
       <p>Follow a reviewed options setup from entry to exit. Replay minute bars to see where the signal held or broke.</p>
       <a class="desk-text-link" href="/billing?plan=full">See Full membership <span aria-hidden="true">↗</span></a>
     </article>
@@ -49,9 +51,9 @@
       <h3 id="preview-count"></h3>
       <label for="preview-budget">Try a portfolio budget in USD</label>
       <input id="preview-budget" inputmode="decimal" type="text" value="1000" maxlength="13" aria-describedby="preview-feedback">
-      <p id="preview-feedback" role="status"></p>
-      <table><caption class="visually-hidden">Visible holdings and target dollar allocations</caption><thead><tr><th scope="col">Holding</th><th scope="col">Target</th></tr></thead><tbody id="preview-rows"></tbody></table>
-      <p id="preview-locked"></p>
+      <div class="budget-presets" role="group" aria-label="Example budgets"><button type="button" data-budget="1000">$1,000</button><button type="button" data-budget="5000">$5,000</button><button type="button" data-budget="10000">$10,000</button></div><p id="preview-feedback" role="status"></p>
+      <div class="basket-tools"><label>Find a visible holding <input type="search" id="holding-search" placeholder="Ticker or company"></label><button type="button" id="clear-search" hidden>Clear search</button><label>Holding order <select id="holding-order"><option value="published">Basket order</option><option value="symbol">Ticker A to Z</option></select></label><button id="export-preview" type="button">Download visible holdings</button></div><table><caption class="visually-hidden">Visible holdings and target dollar allocations</caption><thead><tr><th scope="col">Holding</th><th scope="col">Target</th></tr></thead><tbody id="preview-rows"></tbody></table>
+      <p role="status" id="holding-results"></p><div class="basket-coverage"><strong id="visible-allocation"></strong><progress id="visible-share" aria-label="Visible share of basket holdings"></progress></div><p id="remaining-allocation"></p><p id="preview-locked"></p>
     </div>
   </div>
 </section>

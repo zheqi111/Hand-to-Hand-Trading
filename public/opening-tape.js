@@ -13,6 +13,9 @@ export function showOpeningTape() {
   const ranges = document.querySelectorAll('[data-minutes]');
   let minutes = 30;
 
+  const slider = document.getElementById('minute-index');
+  const inspector = document.querySelector('.minute-inspector');
+  const averageToggle = document.getElementById('show-average');
   function draw() {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -32,6 +35,17 @@ export function showOpeningTape() {
     const step = right / series.length;
     const high = Math.max(...series.map(bar => bar.high));
     const low = Math.min(...series.map(bar => bar.low));
+    document.getElementById('session-high').textContent = dollars.format(high);
+    document.getElementById('session-low').textContent = dollars.format(low);
+    const selected = Number(slider.value) - 1;
+    const bar = series[selected];
+    document.getElementById('minute-reading').textContent = clock.format(new Date(bar.time)) + ' ET · Open ' + dollars.format(bar.open) + ' · Close ' + dollars.format(bar.close) + ' · Volume ' + bar.volume.toLocaleString('en-US');
+    document.getElementById('minute-back').disabled = selected === 0;
+    document.getElementById('minute-next').disabled = selected === minutes - 1;
+    slider.setAttribute('aria-valuetext', clock.format(new Date(bar.time)) + ' Eastern time');
+    const reading = document.getElementById('minute-reading');
+    reading.textContent += ' · High ' + dollars.format(bar.high) + ' · Low ' + dollars.format(bar.low);
+    reading.textContent += ' · Minute change ' + ((bar.close / bar.open - 1) * 100).toFixed(2) + '%';
     const span = Math.max(high - low, .01);
     const priceY = price => top + (high - price) / span * (bottom - top);
     const line = (x1, y1, x2, y2, color) => {
@@ -66,7 +80,11 @@ export function showOpeningTape() {
     });
     ctx.beginPath();
     average.forEach((y, i) => i ? ctx.lineTo(step * (i + .5), y) : ctx.moveTo(step / 2, y));
-    ctx.strokeStyle = '#e9bd75'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.strokeStyle = '#e9bd75'; ctx.lineWidth = 1.6; if (averageToggle.checked) ctx.stroke();
+    if (inspector.open) {
+      const x = step * (selected + .5);
+      ctx.setLineDash([3, 3]); line(x, top, x, volumeBottom, '#f0ece0'); ctx.setLineDash([]);
+    }
     ctx.fillStyle = '#bbcbd0';
     for (const [index, align] of [[0,'left'],[Math.floor(minutes / 2),'center'],[minutes - 1,'right']]) {
       ctx.textAlign = align;
@@ -76,8 +94,21 @@ export function showOpeningTape() {
     canvas.setAttribute('aria-label', 'Simulated SPY opening ' + minutes + ' minutes. Open ' + dollars.format(first.open) + ', close ' + quote.textContent + ', ' + change + '. Candlesticks, session VWAP and volume. Times in New York.');
   }
 
+  document.getElementById('minute-back').onclick = () => { slider.stepDown(); draw(); };
+  document.getElementById('minute-next').onclick = () => { slider.stepUp(); draw(); };
+  canvas.addEventListener('click', event => {
+    const width = canvas.clientWidth - 48;
+    if (event.offsetX >= width || width <= 0) return;
+    slider.value = 1 + Math.floor(event.offsetX * minutes / width);
+    inspector.open = true;
+    draw();
+  });
+  slider.addEventListener('input', draw);
+  inspector.addEventListener('toggle', draw);
+  averageToggle.addEventListener('change', draw);
   ranges.forEach(button => button.addEventListener('click', () => {
     minutes = Number(button.dataset.minutes);
+    slider.max = minutes; slider.value = minutes;
     ranges.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
     draw();
   }));

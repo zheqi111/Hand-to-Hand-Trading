@@ -132,12 +132,25 @@ function journal(){
   if(tape.dataMode==='iex'){showAccount();return;}
   for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===view));
   const rows=[];
+  $('trade-tools').hidden=view!=='trades';
   $('score-controls').hidden=view!=='scorecard';
   showAccount();
   if(view==='trades'){
     columns(['Exit time, ET','Contract','Setup','Entry ask','Planned loss / budget','Reviewed premium scenario','Exit bid','Exit reason','Net P&L']);
     $('detail').textContent='One contract per fill. P&L includes the bid/ask spread and '+usd(result.rules.fee)+' per side.';
-    for(const t of [...result.trades].reverse()){
+    const outcome = $('trade-outcome').value;
+    const order = $('trade-order').value;
+    const selected = [...result.trades].reverse().filter(trade => {
+      if (outcome === 'gain') return trade.pnl > 0;
+      if (outcome === 'loss') return trade.pnl < 0;
+      if (outcome === 'flat') return trade.pnl === 0;
+      return true;
+    });
+    if (order !== 'latest') selected.sort((a,b) => order === 'highest' ? b.pnl-a.pnl : a.pnl-b.pnl);
+    const net = selected.reduce((total, trade) => total + trade.pnl, 0);
+    $('trade-totals').textContent = selected.length + ' of ' + result.trades.length + ' trades · Net paper P&L ' + usd(net);
+    $('reset-trades').disabled = outcome === 'all' && order === 'latest';
+    for(const t of selected){
       const day=marketTime(Date.parse(t.exitTime)).day;
       const jump=make('button',day.slice(5)+' · '+et(t.exitTime));
       jump.onclick=()=>{ $('day').value=day;setDay();const j=segment.findLastIndex(i=>Date.parse(tape.frames[i].at)<=Date.parse(t.exitSeenAt));if(j>=0){$('cursor').value=j;inspect();$('chart').scrollIntoView({block:'center'});}};
@@ -193,7 +206,7 @@ function journal(){
     $('detail').textContent='Adaptive rules earned '+usd(result.summary.net)+' across '+result.summary.count+' closed trades. Fixed rules earned '+usd(baseline.summary.net)+' across '+baseline.summary.count+' on the same tape. Negative adjustments make the next entry easier.';
     for(const [key,s] of Object.entries(result.model)){const adjust=-Math.max(-0.12,Math.min(0.12,s.reward/(s.count+5)));rows.push(cells([key,s.count,(adjust*100).toFixed(1)+' points']));}
   }
-  if(!rows.length){const empty={spread:'Forward comparison begins with the first new session recorded after installation.',trades:'No paper positions have closed.',cancelled:'No cancelled entries.',scorecard:'No sessions match these filters.'};const tr=cells([empty[view]??'No closed examples yet.']);tr.firstChild.colSpan=7;rows.push(tr);}
+  if(!rows.length){const empty={spread:'Forward comparison begins with the first new session recorded after installation.',trades:result.trades.length ? 'No closed trades match this outcome.' : 'No paper positions have closed.',cancelled:'No cancelled entries.',scorecard:'No sessions match these filters.'};const tr=cells([empty[view]??'No closed examples yet.']);tr.firstChild.colSpan=7;rows.push(tr);}
   $('rows').replaceChildren(...rows);
   const pos=result.position;const open=pos?'Open at last observation: '+pos.id+' · Entry '+usd(pos.entry)+' · Stop bid '+usd(pos.stopBid)+' · Target bid '+usd(pos.targetBid)+'.':'';
   $('open-position').textContent=[open,pos?.review?'Reviewed '+pos.review.pct+'% gross premium scenario at an exit bid of '+usd(pos.review.thresholdBid)+'.':'',result.unresolved.length?result.unresolved.length+' earlier positions lack a closing quote and are excluded from realized P&L.':''].filter(Boolean).join(' ');
@@ -203,6 +216,13 @@ function download(value,name){
   const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 $('export').onclick=()=>download({symbol:tape.symbol,source:tape.source,rules:result.rules,summary:result.summary,fixed:baseline.summary,walkForward:walkRows??walkForward(tape,result.rules,openingModel),days:result.days,trades:result.trades,model:result.model,open:result.position,unresolved:result.unresolved,cancellations:result.cancellations,account:result.account,openingHistory:result.openingHistory},'paper-results.json');
+$('trade-outcome').onchange = $('trade-order').onchange = journal;
+$('reset-trades').onclick = () => {
+  $('trade-outcome').value = 'all';
+  $('trade-order').value = 'latest';
+  journal();
+  $('trade-outcome').focus();
+};
 $('score-symbol').onchange=journal;$('score-group').onchange=journal;
 $('export-score').onclick=()=>download({source:live?'Recorded forward sessions':tape.source,rows:currentScore()},'paper-scorecard.json');
 $('export-tape').onclick=()=>download(tape,'paper-tape.json');
