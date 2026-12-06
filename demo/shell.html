@@ -1,8 +1,26 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hand to Hand Trading | Interactive demo</title>
-<style>html,body{height:100%;margin:0;background:#0d1112}body{display:flex;flex-direction:column;color:#eff5f4;font:14px system-ui,sans-serif}iframe{width:100%;min-height:0;flex:1;display:block;border:0}.demo-nav{display:flex;align-items:center;gap:1rem;padding:.35rem 3vw;background:#152326;border-bottom:1px solid #456063}.demo-nav strong{margin-right:auto}.demo-nav a{color:#d8e4e3;text-decoration:none;padding:.55rem .35rem;border-bottom:2px solid transparent}.demo-nav a[aria-current]{color:white;border-color:#89d9c2}.demo-nav a:focus-visible,.skip:focus{outline:2px solid #89d9c2}.skip{position:absolute;left:-100vw}.skip:focus{left:1rem;top:.3rem;padding:.6rem;background:#142527;color:white}@media(max-width:550px){.demo-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0;text-align:center}.demo-nav strong{grid-column:1/-1;margin:auto;font-size:.75rem}.demo-nav a{padding:.6rem 0}}</style></head>
-<body><a class="skip" href="#app">Skip demo navigation</a><nav class="demo-nav" aria-label="Demo navigation"><strong>Interactive demo</strong><a href="#home">Overview</a><a href="#basket">Basket</a><a href="#lab">Agent Lab</a><a href="#plans">Plans</a></nav><iframe id="app" title="Hand to Hand research" sandbox="allow-scripts allow-downloads"></iframe>
+<style>
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: #13282d; color: #eff5f4; font: 14px system-ui, sans-serif; }
+iframe { width: 100%; min-height: 0; flex: 1; display: block; border: 0; }
+.demo-nav { display: flex; align-items: center; gap: .25rem; padding: .25rem clamp(.75rem, 3vw, 3rem); background: #13282d; }
+.demo-nav strong { margin-right: auto; font-weight: 650; }
+.demo-nav a { display: grid; place-items: center; min-height: 44px; padding: .4rem .85rem; border-bottom: 3px solid transparent; color: #c9dad6; text-decoration: none; }
+.demo-nav a:hover { background: #203a3d; color: white; }
+.demo-nav a[aria-current] { border-color: #91d7b8; color: white; font-weight: 650; }
+.demo-nav a:focus-visible, .skip:focus { outline: 2px solid #91d7b8; outline-offset: -2px; }
+.skip { position: absolute; left: -100vw; }
+.skip:focus { left: .5rem; top: .3rem; padding: .6rem; background: #142527; color: white; }
+@media (max-width: 580px) {
+  .demo-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0 .25rem; }
+  .demo-nav strong { grid-column: 1 / -1; margin: .35rem auto 0; font-size: .75rem; }
+  .demo-nav a { padding-inline: .1rem; text-align: center; }
+}
+</style></head>
+<body><a class="skip" href="#app">Skip demo navigation</a><nav class="demo-nav" aria-label="Demo navigation"><strong>Interactive demo · Sample data</strong><a href="#home">Overview</a><a href="#basket">Stock basket</a><a href="#lab">Day Trade</a><a href="#plans">Plans</a></nav><iframe id="app" title="Hand to Hand research" sandbox="allow-scripts allow-downloads"></iframe>
 <script>
 const pages = /* DEMO_PAGES */ {};
 const names = {home:'Choose your strategy',basket:'Long Term',lab:'Day Trade',plans:'Membership and billing'};

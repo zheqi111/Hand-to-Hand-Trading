@@ -153,3 +153,34 @@
 .minute-actions {display:flex;flex-wrap:wrap;gap:.5rem}.minute-actions button:disabled {opacity:.45}.basket-tools input[type=search] {max-width:100%;padding:.5rem;font:inherit}.basket-tools [hidden] {display:none}#holding-results:empty,#remaining-allocation:empty {display:none}
 
 .billing-shortcuts{display:flex;gap:1.2rem;flex-wrap:wrap}.billing-shortcuts a{color:inherit;text-underline-offset:.25em}.billing-help{margin-block:2rem}.billing-help h2{font-size:1.3rem}
+
+.desk-paths .path-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45rem 1rem;
+  margin-top: auto;
+}
+.path-actions a { display: inline-flex; align-items: center; min-height: 44px; }
+.desk-paths .path-actions .desk-text-link { margin: 0; }
+.path-actions .sample-action {
+  padding: .5rem .85rem;
+  border: 1px solid #94ada4;
+  border-radius: 4px;
+  color: var(--action);
+  background: white;
+  font-weight: 650;
+  text-decoration: none;
+}
+.path-actions .sample-action:hover { background: #e2ede6; border-color: var(--action); }
+.comparison-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 1rem; margin-top: 1rem; }
+.comparison-tools p { margin: 0; }
+.comparison-tools label { display: none; }
+@supports selector(:has(input:checked)) {
+  .comparison-tools label { display: inline-flex; align-items: center; gap: .55rem; min-height: 44px; cursor: pointer; color: var(--type); }
+  .comparison-tools input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--action); }
+  #feature-comparison:has(.comparison-tools input:checked) .shared-feature { display: none; }
+}
+#membership-matrix thead { background: #e5ece6; }
+#membership-matrix :is(th, td) { padding: .7rem clamp(.4rem, 1.6vw, 1.1rem); }
+#membership-matrix td { font-variant-numeric: tabular-nums; }

@@ -33,7 +33,8 @@ for (const [name, file] of Object.entries(pageFiles)) {
   }
   html = html.replace(/(<a\b[^<>]*?)href="(\/[^"]*)"/g, (original, prefix, href) => {
     const url = new URL(href, 'https://demo.invalid');
-    const page = paths[url.pathname];
+    const preview = url.pathname === '/demo/' && ['#basket', '#lab'].includes(url.hash);
+    const page = preview ? url.hash.slice(1) : paths[url.pathname];
     if (!page) return original;
     const tier = url.searchParams.get('plan');
     const suffix = page === 'plans' && ['long_term','full'].includes(tier)

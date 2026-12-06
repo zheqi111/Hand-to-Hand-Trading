@@ -42,6 +42,14 @@ try{
   const context=await browser.newContext(),page=await context.newPage(),errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await context.route('https://**/*',route=>route.fulfill({body:'Test provider page',contentType:'text/html'}));
+  for (const [link, heading] of [
+    ['Try the allocation demo', 'Long-term stock portfolio'],
+    ['Try the options replay', 'Day Trade Agent Lab']
+  ]) {
+    await page.goto(base);
+    await page.getByRole('link', {name:link, exact:true}).click();
+    await page.frameLocator('#app').getByRole('heading', {name:heading, exact:true}).waitFor();
+  }
   await page.goto(base);
   await page.getByRole('link',{name:'Preview the free basket'}).click();
   await page.getByText('6 of 20 stocks visible').waitFor();
@@ -61,6 +69,13 @@ try{
   await page.getByRole('link',{name:'Explore Long Term'}).click();
   await page.getByRole('link',{name:'View $7.99 plan'}).click();
   await page.locator('[data-tier="long_term"].is-selected').waitFor();
+  const differences = page.getByLabel('Show differences only');
+  const commonFeature = page.getByRole('rowheader', {name:'Basket performance against SPY'});
+  await differences.check();
+  await commonFeature.waitFor({state:'hidden'});
+  await page.getByRole('rowheader', {name:'Intraday options plans'}).waitFor();
+  await differences.uncheck();
+  await commonFeature.waitFor();
   await page.getByRole('link',{name:'Choose Long Term'}).click();
   await page.getByLabel('Email',{exact:true}).fill('browser@example.test');
   await page.getByLabel('Password',{exact:true}).fill('test-original-password');
