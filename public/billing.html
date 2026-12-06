@@ -10,7 +10,7 @@
 </header>
 <main id="main-content" tabindex="-1" class="account-page">
   <div class="billing-intro"><h1>Research memberships</h1><p>Choose a stock basket or add intraday options research. Both plans renew monthly until canceled.</p><nav aria-label="Membership shortcuts" class="billing-shortcuts"><a href="#feature-comparison">Compare features</a><a href="#billing-help">Billing questions</a></nav><p id="sandbox-note" hidden>Stripe test mode · No real payments are collected.</p></div>
-  <p id="checkout-notice" class="checkout-notice" role="status" hidden>Subscriptions are temporarily unavailable. You can still explore both research previews.</p><div class="plan-grid">
+  <p id="checkout-notice" class="checkout-notice" role="status" hidden>Subscriptions are temporarily unavailable. Try the <a href="/demo/#basket">stock basket demo</a> or the <a href="/demo/#lab">options replay</a>.</p><div class="plan-grid">
     <section class="panel plan" data-tier="long_term" aria-labelledby="long-plan"><span class="plan-choice" hidden>Selected plan</span><h2 id="long-plan">Long Term</h2>
       <strong>$7.99 <small>USD / month</small></strong><p>Build a basket around your available cash.</p>
       <ul><li>Reviewed stock outlooks</li><li>Dollar or whole-share allocations</li><li>Published baskets compared with SPY</li></ul>
@@ -26,6 +26,24 @@
       <a class="plan-preview" href="/agent-lab">Explore the Agent Lab</a>
     </section>
   </div>
-  <details open id="feature-comparison" class="plan-guide"><summary>Compare plan features</summary><table><thead><tr><th scope="col">Research access</th><th scope="col">Long Term</th><th scope="col">Full</th></tr></thead><tbody><tr><th scope="row">Monthly price in USD</th><td>$7.99</td><td>$26.99</td></tr><tr><th scope="row">Stock basket and SPY tracking</th><td>Included</td><td>Included</td></tr><tr><th scope="row">Intraday options plans</th><td>Unavailable</td><td>Included</td></tr><tr><th scope="row">Options results journal</th><td>Unavailable</td><td>Included</td></tr></tbody></table><p>Full membership adds intraday options plans and the results journal for $19.00 more per month.</p></details><section id="billing-help" class="billing-help"><h2>Billing questions</h2><details class="plan-guide"><summary>How do I subscribe?</summary><p>Sign in, choose a plan, then complete checkout with Stripe.</p></details><details class="plan-guide"><summary>Where can I find invoices or update my card?</summary><p>Sign in and open Manage billing to see invoices and update your payment method.</p></details><details class="plan-guide"><summary>When does cancellation take effect?</summary><p>Open Manage billing to cancel at the end of your current billing period.</p></details></section><div class="desk-account"><section class="panel status-panel" aria-label="Membership status"><h2>Billing status</h2><p id="billing-status" role="status">Loading membership…</p><div class="account-actions"><button id="portal" hidden>Manage billing</button><a id="sign-in" href="#account" hidden>Sign in or create an account</a></div><p id="billing-message" role="status"></p></section>
+  <details open id="feature-comparison" class="plan-guide">
+    <summary>Compare plan features</summary>
+    <div class="comparison-tools">
+      <p>Full membership adds intraday options research for $19 more per month.</p>
+      <label><input type="checkbox" aria-controls="membership-matrix"> Show differences only</label>
+    </div>
+    <table id="membership-matrix">
+      <caption class="visually-hidden">Monthly prices and research access by plan</caption>
+      <thead><tr><th scope="col">Research access</th><th scope="col">Long Term</th><th scope="col">Full</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Monthly price in USD</th><td>$7.99</td><td>$26.99</td></tr>
+        <tr class="shared-feature"><th scope="row">Stock basket and allocations</th><td>Included</td><td>Included</td></tr>
+        <tr class="shared-feature"><th scope="row">Basket performance against SPY</th><td>Included</td><td>Included</td></tr>
+        <tr><th scope="row">Intraday options plans</th><td>Unavailable</td><td>Included</td></tr>
+        <tr><th scope="row">Options results journal</th><td>Unavailable</td><td>Included</td></tr>
+      </tbody>
+    </table>
+  </details>
+  <section id="billing-help" class="billing-help"><h2>Billing questions</h2><details class="plan-guide"><summary>How do I subscribe?</summary><p>Sign in, choose a plan, then complete checkout with Stripe.</p></details><details class="plan-guide"><summary>Where can I find invoices or update my card?</summary><p>Sign in and open Manage billing to see invoices and update your payment method.</p></details><details class="plan-guide"><summary>When does cancellation take effect?</summary><p>Open Manage billing to cancel at the end of your current billing period.</p></details></section><div class="desk-account"><section class="panel status-panel" aria-label="Membership status"><h2>Billing status</h2><p id="billing-status" role="status">Loading membership…</p><div class="account-actions"><button id="portal" hidden>Manage billing</button><a id="sign-in" href="#account" hidden>Sign in or create an account</a></div><p id="billing-message" role="status"></p></section>
   <section id="account" class="panel" aria-label="Your account"></section></div>
 </main><script type="module" src="/billing.js"></script></body></html>
