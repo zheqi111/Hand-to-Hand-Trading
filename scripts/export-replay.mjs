@@ -2,11 +2,11 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 
 const source = name=>readFile(new URL('../public/'+name,import.meta.url),'utf8');
-const [page,css,engine,sample,lab] = await Promise.all(
-  ['paper-lab.html','paper-lab.css','paper-engine.js','paper-sample.js','paper-lab.js'].map(source)
+const [page,css,engine,sample,study,activity,lab] = await Promise.all(
+  ['paper-lab.html','paper-lab.css','paper-engine.js','paper-sample.js','opening-study.js','agent-activity.js','paper-lab.js'].map(source)
 );
-const inline = [engine,sample,lab].map(code=>code
-  .replace(/^import \{[^\n]+\} from '\.\/paper-(engine|sample)\.js';\r?\n/gm,'')
+const inline = [engine,sample,study,activity,lab].map(code=>code
+  .replace(/^import \{[^\n]+\} from '\.\/(?:paper-engine|paper-sample|opening-study|agent-activity)\.js';\r?\n/gm,'')
   .replace(/^export /gm,'')).join('\n');
 if (/^import /m.test(inline)) throw new Error('The offline replay has a new external dependency.');
 const html = page

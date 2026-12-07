@@ -188,9 +188,9 @@ function checkOpen(s, minute, x, history, keepOpening) {
     s.opening === 'Stand aside' ? 'Choppy opening. Stand aside for the rest of this session.' :
     'The opening thesis failed. Require a pullback and resumption.';
 }
-function setup(s, f, x, model, adaptive) {
-  if (s.style === 'Stand aside') return {label:'Wait',why:'The opening review suspended entries for this session.'};
-  const b = f.bar, at = stamp(f.at), side = x.side;
+export function priceSetup(style, b, x) {
+  if (style === 'Stand aside') return {label:'Wait',why:'The opening review suspended entries for this session.'};
+  const side = x.side;
   const ready = x.rsi !== null && x.vwap !== null && side &&
     side * (b.close - x.vwap) > 0 && side * (x.rsi - 50) >= 3 && x.efficiency >= 0.32;
   if (!ready) return {label:'Wait', why:'Price, VWAP and RSI do not confirm a sustained direction.'};
@@ -200,9 +200,16 @@ function setup(s, f, x, model, adaptive) {
   const breakout = impulse && side * (b.close - boundary) >= 0;
   const retraced = prior.slice(-5).some((v,i,arr) => i > 0 && side * (v.close - arr[i-1].close) < 0);
   const pullback = impulse && retraced && side * (b.close - (side > 0 ? last.high : last.low)) >= 0;
-  const strategy = s.style === 'Pullback' ? (pullback ? 'Pullback' : null) : breakout ? 'Breakout' : pullback ? 'Pullback' : null;
+  const strategy = style === 'Pullback' ? (pullback ? 'Pullback' : null) : breakout ? 'Breakout' : pullback ? 'Pullback' : null;
   const possible = why => ({label:'Potential',side,why});
   if (!strategy) return possible('Trend detected. Waiting for the required breakout or pullback confirmation.');
+  return {label:'Confirmed',strategy,side};
+}
+function setup(s, f, x, model, adaptive) {
+  const candidate = priceSetup(s.style, f.bar, x);
+  if (candidate.label !== 'Confirmed') return candidate;
+  const {strategy,side} = candidate, at = stamp(f.at), b = f.bar;
+  const possible = why => ({label:'Potential',side,why});
   if (!f.gex || !fresh(f.gex.time,at,30) || !f.pool || !fresh(f.pool.time,at,5)) return possible('Fresh GEX and recent dark-pool prints are required for entry.');
   if (side * (b.close - f.pool.level) < 0) return possible('Price is on the other side of the recent dark-pool volume-weighted level.');
   const regime = f.gex.net < 0 ? 'negative' : f.gex.net > 0 ? 'positive' : 'flat';
@@ -430,6 +437,12 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
     s.quoteWindow.push(quoteMinute);
     if (s.quoteWindow.length>30) s.quoteWindow.shift();
     points.push({...(review?{review}:{}),time:f.bar.time,observedAt:f.at,close:f.bar.close,rsi:x.rsi,vwap:x.vwap,anchor,label:signal.label,why:signal.why,
+      trendEfficiency:x.efficiency,stockPattern:priceSetup(s.style,f.bar,x).strategy,
+      stockSetups:(tape.symbol==='SPY' && minute>=600 && minute<630 && usable && barFresh && f.bar.volume>0) ?
+        Object.fromEntries(['Breakout','Pullback'].map(style=>{
+          const setup=priceSetup(style,f.bar,x);
+          return [style,setup.label==='Confirmed'?setup.side:0];
+        })) : null,
       side:signal.side??position?.side??0,opening:s.opening,style:s.style,recovery:s.recovery,locked:s.locked,
       gex:f.gex && fresh(f.gex.time,at,30) ? f.gex.net : null,pool:f.pool && fresh(f.pool.time,at,5) ? f.pool.level : null});
   }

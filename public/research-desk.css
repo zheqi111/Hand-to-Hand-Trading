@@ -184,3 +184,12 @@
 #membership-matrix thead { background: #e5ece6; }
 #membership-matrix :is(th, td) { padding: .7rem clamp(.4rem, 1.6vw, 1.1rem); }
 #membership-matrix td { font-variant-numeric: tabular-nums; }
+
+#alert-form { display: grid; gap: .7rem; max-width: 34rem; }
+#alert-form label { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+#alert-form input[type="checkbox"] { width: 1.1rem; height: 1.1rem; }
+#alert-form input[inputmode] { width: 9rem; }
+#alert-form button { justify-self: start; }
+#forward-days details { padding: .65rem; border-top: 1px solid #455456; }
+#forward-days summary { cursor: pointer; overflow-wrap: anywhere; }
+#forward-days p, #forward-metrics p { font-variant-numeric: tabular-nums; }

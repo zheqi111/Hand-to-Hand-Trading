@@ -1,5 +1,7 @@
 import {mkdir, readFile, readdir, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import {memberSession,forwardRecord} from './forward-record.mjs';
+import {openingStudy} from './public/opening-study.js';
 import {randomUUID} from 'node:crypto';
 import {makeFeed} from './paper-feed.mjs';
 import {connectQuotes} from './paper-stream.mjs';
@@ -23,7 +25,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
   let watch=null, quoteTimer, flushTimer, collecting=false, quoteBusy=false, generation=0, stopped=false;
   const quoteBuffer=[];
   let quoteStatus='No open position';
-  const scoreCache=new Map();
+  const scoreCache=new Map(), memberCache=new Map();
   let config = {enabled:false,symbol:'SPY',rules:rulesFor()};
   const ready = (async()=>{await mkdir(dir,{recursive:true}); config = await read(controlPath) ?? config;})();
   const serial = work => {const next = queue.then(()=>ready).then(work); queue = next.catch(()=>{}); return next;};
@@ -90,7 +92,18 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     if (feed.latestBid) void attachStream(watch);
   }
   async function persist(id,tape) {
-    const {trades,model,openingHistory,position,pending,summary,days,account}=simulate(tape,tape.rules,tape.seed,true,true,{continueRecorded:true});
+    const {trades,model,openingHistory,position,pending,summary,days,account,points}=simulate(tape,tape.rules,tape.seed,true,true,{continueRecorded:true});
+    if (tape.symbol==='SPY') {
+      const prior=tape.openingStudy;
+      if (!prior || prior.outcomes.some(o=>o.state==='Pending')) {
+        const next=openingStudy(tape.frames,points,days[0],true);
+        if (prior?.initial) next.initial=prior.initial;
+        if (prior?.decision) next.decision=prior.decision;
+        next.outcomes=next.outcomes.map((o,i)=>prior?.outcomes[i]?.state==='Scored'?prior.outcomes[i]:o);
+        tape.openingStudy=next;
+      }
+    }
+    memberCache.delete(id);
     tape.checkpoint={trades,model,openingHistory,position,pending,summary,days,account};
     if ([1,2].includes(tape.spreadTrialVersion)) {
       const trial=simulate(tape,tape.rules,tape.seed,true,true,{spreadCap:tape.spreadTrialVersion===1?0.08:wideSpread,continueRecorded:true});
@@ -213,6 +226,45 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     }
     return {rows};
   }
+  async function alertTiming(events,receipts){
+    const published=new Map(events.map(e=>[e.id,e]));
+    const rows=[];
+    for(const receipt of receipts){
+      const e=published.get(receipt.eventId);
+      if(!e?.contract)continue;
+      const day=marketTime(Date.parse(e.publishedAt)).day;
+      const tape=await session(sessionId('SPY',day,false));
+      const fills=[...(tape?.checkpoint?.trades??[]),tape?.checkpoint?.position].filter(t=>t?.id===e.contract &&
+        Date.parse(t.entrySeenAt)<=Date.parse(e.publishedAt) && (!t.exitSeenAt || Date.parse(t.exitSeenAt)>=Date.parse(e.publishedAt)));
+      const fill=fills.length===1?fills[0]:null;
+      const quotes=[...(tape?.quoteEvents??[]),...(tape?.frames??[]).flatMap(f=>f.quotes.filter(q=>q.id===e.contract).map(q=>({...q,at:f.receivedAt??f.at})))].filter(q=>q.id===e.contract && q.ask>0 && q.bid>0 && q.ask>=q.bid).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at));
+      const end=Math.min(Date.parse(e.expiresAt),e.closedAt?Date.parse(e.closedAt):Infinity);
+      for(const seconds of [30,60,180]){
+        const target=Date.parse(receipt.acceptedAt)+seconds*1000;
+        const q=quotes.find(q=>Date.parse(q.time)>=target && Date.parse(q.at)>=Date.parse(q.time) && Date.parse(q.at)<target+30000);
+        const state=target>=end || (q && Date.parse(q.at)>=end)?'Plan closed or expired':q && Date.parse(q.at)<end?'Active plan with observed quote':now()<target+30000?'Pending':'No usable quote';
+        rows.push({title:e.title,contract:e.contract,publishedAt:e.publishedAt,acceptedAt:receipt.acceptedAt,
+          detectedAt:fill?.decided??null,entry:fill?.entry??null,seconds,state,
+          ask:state.startsWith('Active')?q.ask:null,quoteAt:state.startsWith('Active')?q.at:null});
+      }
+    }
+    return rows;
+  }
+  async function memberRecord() {
+    await ready;
+    const rows=[];
+    for (const id of await ids()) {
+      let row=memberCache.get(id);
+      if (!row) {
+        const tape=await session(id),revision=tape.revision;
+        row=memberSession(id,tape);
+        // A concurrent write will invalidate this cache for the next request.
+        if (revision===(await session(id)).revision) memberCache.set(id,row);
+      }
+      rows.push(row);
+    }
+    return forwardRecord(rows,now());
+  }
   async function control(value) {
     return serial(async()=>{
       if (typeof value?.enabled !== 'boolean') throw new Error('Choose start or pause.');
@@ -273,5 +325,5 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     }
     return json(404,{error:'Unknown paper lab operation.'});
   }
-  return {start,stop:()=>{stopped=true;clearInterval(timer);timer=null;clearInterval(quoteTimer);clearTimeout(flushTimer);flushTimer=null;unwatch();void serial(flushQuotes).catch(()=>{});},route,poll,quotePoll,control,info,session,scorecard,spreadResults};
+  return {start,stop:()=>{stopped=true;clearInterval(timer);timer=null;clearInterval(quoteTimer);clearTimeout(flushTimer);flushTimer=null;unwatch();void serial(flushQuotes).catch(()=>{});},route,poll,quotePoll,control,info,session,scorecard,spreadResults,memberRecord,alertTiming};
 }

@@ -84,7 +84,7 @@ el('checkpoint').addEventListener('change', showHistory);
 function allocate() {
   showHistory();
   const host=el('allocation'),status=el('allocation-status');
-  host.replaceChildren();status.textContent='';
+  host.replaceChildren();el('combined-holdings').replaceChildren();status.textContent='';
   if (!state.published) return;
   if (!el('budget').value.trim()) {
     setActivity('idle', 'Reviewed basket ready. Enter a budget to size your holdings.');
@@ -110,6 +110,29 @@ function allocate() {
       summary.append(item);
     }
     host.append(summary);
+    const input=el('existing-holdings').value.trim();
+    if(input){
+      const positions=new Map();
+      for(const line of input.split(/\r?\n/)){
+        const match=/^\s*([A-Z][A-Z0-9.-]{0,9})[\s,]+(\d+(?:\.\d{1,2})?)\s*$/i.exec(line);
+        if(!match) throw Error('Enter each holding as a ticker and dollar value.');
+        const ticker=match[1].toUpperCase();
+        positions.set(ticker,(positions.get(ticker)??0)+budgetCents(match[2]));
+      }
+      const total=[...positions.values()].reduce((a,b)=>a+b,0)+budget;
+      const combined=new Map(positions);
+      let overlap=0;
+      for(const r of funded){
+        if(positions.has(r.stock.symbol)) overlap+=r.amount;
+        combined.set(r.stock.symbol,(combined.get(r.stock.symbol)??0)+r.amount);
+      }
+      const panel=el('combined-holdings');
+      panel.append(node('h3','Combined portfolio'),node('p',usd(overlap)+' of the new allocation goes into existing holdings.'));
+      for(const [ticker,amount] of [...combined].sort((a,b)=>b[1]-a[1])){
+        panel.append(node('p',ticker+' · '+usd(positions.get(ticker)??0)+' to '+usd(amount)+' · '+(100*amount/total).toFixed(1)+'% of the combined portfolio'));
+      }
+      panel.append(node('p','Remaining new cash · '+usd(cash)));
+    }
     if (!rows.length) { setActivity('complete', reason || 'No allocation available.'); return; }
     const chart = document.createElement('div');
     chart.className = 'allocation-chart';
@@ -196,7 +219,7 @@ async function review(action) {
   catch(error){el('admin-status').textContent=error.message;setActivity('error',error.message);}
   finally {working=false;el('months').disabled=false;el('generate').disabled=!state.canGenerate || state.generating;el('publish').disabled=Boolean(state.generating);el('withdraw').disabled=false;}
 }
-el('months').onchange=load;el('mode').onchange=allocate;el('budget').oninput=allocate;
+el('months').onchange=load;el('mode').onchange=allocate;el('budget').oninput=allocate;el('existing-holdings').oninput=allocate;
 el('budget-form').onsubmit=async e=>{
   e.preventDefault();
   const version=ticket;
