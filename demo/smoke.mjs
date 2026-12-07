@@ -49,7 +49,7 @@ try {
     await app.locator('#months').selectOption('3');
     await app.locator('#track-table tbody tr').first().waitFor();
     await fits();
-    await link('View $7.99 plan').click();
+    await link('Plans').click();
     await app.locator('[data-tier="long_term"].is-selected').waitFor();
     await link('Choose Long Term').click();
     await app.locator('#demo-checkout:focus').waitFor();
