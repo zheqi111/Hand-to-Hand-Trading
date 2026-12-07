@@ -12,19 +12,39 @@
 <main class="outlook-page portfolio-page">
   
   <h1>Long-term stock portfolio</h1>
-  <p>Enter the cash you want to allocate. The model targets equal amounts across positive, evidence-backed outlooks. Whole-share estimates require at least two affordable stocks.</p>
+
   <div class="activity-panel" data-state="idle">
     <span class="activity-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     <div><strong>Long Term agent</strong><p id="agent-activity" role="status" aria-live="polite">Ready.</p></div>
   </div>
-  <div class="controls"><label>Research horizon<select id="months"><option value="3">3 months</option><option value="6">6 months</option><option value="12" selected>12 months</option></select></label></div>
+
   <p id="status" role="status">Loading research…</p>
-  <p id="access" hidden><a href="/#basket-preview">Explore the free basket preview</a> or <a href="/billing?plan=long_term">view the Long Term plan and sign in</a>.</p>
+  <section id="access" class="portfolio-preview" hidden aria-labelledby="preview-title">
+    <p class="preview-note">Illustrative portfolio · Fictional companies</p>
+    <h2 id="preview-title">See how $1,000 could be allocated</h2>
+    <p>In this example, three companies qualify for equal allocations. Each has a different reason for inclusion.</p>
+    <dl class="sample-stocks">
+      <div><dt>Alder Software <strong>$333.34</strong></dt><dd>More customers renewed their annual contracts.</dd></div>
+      <div><dt>Elm Industrial <strong>$333.33</strong></dt><dd>New equipment orders filled its production schedule.</dd></div>
+      <div><dt>Willow Foods <strong>$333.33</strong></dt><dd>Lower packaging costs improved margins.</dd></div>
+    </dl>
+    <div class="preview-actions"><a class="strategy-link" href="/billing?plan=long_term">Get Long Term for $7.99/month</a><a href="/billing?plan=long_term#account">Member sign in</a></div>
+  </section>
   <section id="sizing" hidden aria-label="Portfolio estimate">
-    <label>Current holdings in USD, one per line <textarea id="existing-holdings" placeholder="MSFT 1500"></textarea></label><div id="combined-holdings" aria-live="polite"></div>
-    <form id="budget-form" class="controls">
+    <form id="budget-form">
+      <h2>How much cash do you want to invest?</h2>
+      <div class="controls">
       <label>Available cash in USD<input id="budget" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2500.00" required></label>
+      <label>Research horizon<select id="months"><option value="3">3 months</option><option value="6">6 months</option><option value="12" selected>12 months</option></select></label>
       <label>Allocation method<select id="mode"><option value="dollars">Dollar amounts</option><option value="whole">Whole shares</option></select></label>
+      </div>
+      <details id="holdings-editor"><summary>Add existing holdings</summary>
+        <div id="holding-rows"></div>
+        <button type="button" id="add-holding">Add a holding</button>
+        <details><summary>Paste a list of holdings</summary>
+          <label>One ticker and dollar value per line<textarea id="existing-holdings" placeholder="MSFT 1500"></textarea></label>
+        </details>
+      </details>
       <button type="submit" class="primary">Calculate allocation</button>
     </form>
     <p id="allocation-status" role="status"></p>
@@ -46,7 +66,7 @@
     <p>Each basket starts at the close of the next trading session and is measured after 3, 6 and 12 months. Returns include dividend and split adjustments. Cash earns zero. SPY is fully invested.</p>
     <label class="checkpoint-filter">Show checkpoints <select id="checkpoint"><option value="all">All checkpoints</option><option value="3">3 months</option><option value="6">6 months</option><option value="12">12 months</option></select></label><p id="track-summary" role="status"></p><div id="track-table" class="portfolio-scroll"></div>
   </section>
-  <div class="plan-bridge"><div><b>Long-term stock research</b><span>Research for your budget, with published baskets tracked against SPY.</span></div><a class="strategy-link" href="/billing?plan=long_term">View $7.99 plan</a></div>
+
   <p><a href="/research/long-term">Browse long-term outlooks</a></p>
   <section id="review" class="outlook-review" hidden aria-label="Administrator review">
     <h2>Review a stock basket</h2>

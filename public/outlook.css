@@ -25,3 +25,26 @@
 .portfolio-scroll th,.portfolio-scroll td{text-align:left;padding:.7rem;border-bottom:1px solid var(--line)}
 
 .allocation-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:1rem;margin:1rem 0;padding:1rem;border:1px solid currentColor;border-radius:.6rem}.allocation-summary dt{font-size:.85rem}.allocation-summary dd{margin:.35rem 0 0;font-size:1.2rem;font-weight:650;font-variant-numeric:tabular-nums}.checkpoint-filter{display:inline-flex;align-items:center;gap:.7rem}.portfolio-scroll caption{text-align:left;font-weight:650;padding:.8rem 0}
+.portfolio-preview{max-width:54rem;padding:clamp(1rem,3vw,2rem);border:1px solid var(--line);border-radius:1rem}
+.portfolio-preview h2{margin:.35rem 0;font-size:clamp(1.5rem,4vw,2.25rem)}
+.preview-note{color:var(--muted);font-size:.88rem}
+.sample-stocks{margin:1.4rem 0}.sample-stocks div{padding:.85rem 0;border-top:1px solid var(--line)}
+.sample-stocks dt,.preview-actions,.holding-row{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.sample-stocks dt{justify-content:space-between;font-weight:650}.sample-stocks dd{margin:.3rem 0 0;color:var(--muted)}
+.preview-actions{margin-top:1.5rem}.holding-row{align-items:end;margin:.7rem 0}
+#budget-form>button{margin-top:1rem}.position-table td:nth-child(3){font-weight:750}
+.position-table small{display:block;font-weight:400}.position-table td{font-variant-numeric:tabular-nums}
+@media(max-width:620px){
+  #budget-form .controls,.holding-row{display:grid;grid-template-columns:minmax(0,1fr)}
+  #budget-form input,#budget-form select,#budget-form textarea{width:100%;box-sizing:border-box}
+  #budget-form button,.preview-actions .strategy-link{min-height:44px}
+  #budget-form>button{width:100%}
+  .portfolio-scroll .position-table{display:block;min-width:0}
+  .position-table caption,.position-table tbody,.position-table tr,.position-table tbody th{display:block}
+  .position-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .position-table tbody tr{margin-bottom:.75rem;border:1px solid var(--line);border-radius:.6rem}
+  .position-table td{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.35rem}
+  .position-table td::before{content:attr(data-label);color:var(--muted);font-weight:400}
+  .position-table small{flex-basis:100%;text-align:right}
+}
+@media(max-width:620px){#research-tools .controls{display:grid;grid-template-columns:minmax(0,1fr)}#research-tools select{max-width:100%}}

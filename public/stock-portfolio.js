@@ -81,10 +81,94 @@ function showHistory() {
   host.append(table);
 }
 el('checkpoint').addEventListener('change', showHistory);
+function addHoldingRow() {
+  const row = document.createElement('div');
+  row.className = 'holding-row';
+  for (const label of ['Ticker', 'Current value in USD']) {
+    const field = node('label', label);
+    const input = document.createElement('input');
+    if (label === 'Ticker') input.placeholder = 'MSFT';
+    else input.inputMode = 'decimal';
+    field.append(input);
+    row.append(field);
+  }
+  const remove = node('button', 'Remove');
+  remove.type = 'button';
+  remove.onclick = () => {
+    row.remove();
+    el('add-holding').focus();
+    allocate();
+  };
+  row.append(remove);
+  el('holding-rows').append(row);
+  return row;
+}
+addHoldingRow();
+el('add-holding').onclick = () => addHoldingRow().querySelector('input').focus();
+el('holding-rows').oninput = allocate;
+
+function currentPositions() {
+  const positions = new Map();
+  function add(symbol, value, location) {
+    const ticker = symbol.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(ticker)) throw Error(location + ': enter a ticker.');
+    let amount;
+    try { amount = budgetCents(value); }
+    catch { throw Error(location + ': enter a positive dollar value with up to two decimal places.'); }
+    positions.set(ticker, (positions.get(ticker) || 0) + amount);
+  }
+  for (const [index, row] of [...el('holding-rows').children].entries()) {
+    const [ticker, amount] = row.querySelectorAll('input');
+    if (ticker.value.trim() || amount.value.trim()) add(ticker.value, amount.value, 'Holding ' + (index + 1));
+  }
+  for (const [index, line] of el('existing-holdings').value.split(/\r?\n/).entries()) {
+    if (!line.trim()) continue;
+    const fields = line.trim().split(/[\s,]+/);
+    if (fields.length !== 2) throw Error('Pasted line ' + (index + 1) + ': enter a ticker followed by its dollar value.');
+    add(fields[0], fields[1], 'Pasted line ' + (index + 1));
+  }
+  return positions;
+}
+
+function positionTable(positions, rows, budget, cash, mode) {
+  const additions = new Map(rows.map(row => [row.stock.symbol, row]));
+  const symbols = new Set([...positions.keys(), ...additions.keys()]);
+  const after = symbol => (positions.get(symbol) || 0) + (additions.get(symbol)?.amount || 0);
+  const total = budget + [...positions.values()].reduce((sum, value) => sum + value, 0);
+  const table = document.createElement('table');
+  table.className = 'position-table';
+  table.createCaption().textContent = 'Your portfolio after allocation';
+  const headers = ['Stock', 'Current value', 'Suggested addition', 'After allocation'];
+  const head = table.createTHead().insertRow();
+  for (const title of headers) head.append(node('th', title));
+  const body = table.createTBody();
+  for (const symbol of [...symbols].sort((a, b) => after(b) - after(a))) {
+    const row = body.insertRow();
+    const heading = node('th', symbol);
+    heading.scope = 'row';
+    row.append(heading);
+    const purchase = additions.get(symbol);
+    const values = [usd(positions.get(symbol) || 0), usd(purchase?.amount || 0),
+      usd(after(symbol)) + ' · ' + (100 * after(symbol) / total).toFixed(1) + '%'];
+    values.forEach((value, i) => {
+      const cell = node('td', value);
+      cell.dataset.label = headers[i + 1];
+      if (i === 1 && mode === 'whole' && purchase) {
+        cell.append(node('small', purchase.priceCents
+          ? purchase.shares + ' shares at ' + usd(purchase.priceCents) + ' · ' + new Date(purchase.at).toLocaleString()
+          : 'Price unavailable'));
+      }
+      row.append(cell);
+    });
+  }
+  const panel = document.createElement('div');
+  panel.append(table, node('p', 'Remaining cash: ' + usd(cash) + ' · ' + (100 * cash / total).toFixed(1) + '% of the portfolio.'));
+  return panel;
+}
 function allocate() {
   showHistory();
   const host=el('allocation'),status=el('allocation-status');
-  host.replaceChildren();el('combined-holdings').replaceChildren();status.textContent='';
+  host.replaceChildren();status.textContent='';
   if (!state.published) return;
   if (!el('budget').value.trim()) {
     setActivity('idle', 'Reviewed basket ready. Enter a budget to size your holdings.');
@@ -92,6 +176,7 @@ function allocate() {
   }
   try {
     const budget=budgetCents(el('budget').value),mode=el('mode').value;
+    const positions = currentPositions();
     const {rows,cash,reason}=allocateBasket(state.published,budget,mode,state.quotes);
     status.textContent=(reason?reason+' ':'')+'Allocated '+usd(budget-cash)+' · Cash remaining '+usd(cash)+'.';
     const funded = rows.filter(row => row.amount > 0);
@@ -110,28 +195,10 @@ function allocate() {
       summary.append(item);
     }
     host.append(summary);
-    const input=el('existing-holdings').value.trim();
-    if(input){
-      const positions=new Map();
-      for(const line of input.split(/\r?\n/)){
-        const match=/^\s*([A-Z][A-Z0-9.-]{0,9})[\s,]+(\d+(?:\.\d{1,2})?)\s*$/i.exec(line);
-        if(!match) throw Error('Enter each holding as a ticker and dollar value.');
-        const ticker=match[1].toUpperCase();
-        positions.set(ticker,(positions.get(ticker)??0)+budgetCents(match[2]));
-      }
-      const total=[...positions.values()].reduce((a,b)=>a+b,0)+budget;
-      const combined=new Map(positions);
-      let overlap=0;
-      for(const r of funded){
-        if(positions.has(r.stock.symbol)) overlap+=r.amount;
-        combined.set(r.stock.symbol,(combined.get(r.stock.symbol)??0)+r.amount);
-      }
-      const panel=el('combined-holdings');
-      panel.append(node('h3','Combined portfolio'),node('p',usd(overlap)+' of the new allocation goes into existing holdings.'));
-      for(const [ticker,amount] of [...combined].sort((a,b)=>b[1]-a[1])){
-        panel.append(node('p',ticker+' · '+usd(positions.get(ticker)??0)+' to '+usd(amount)+' · '+(100*amount/total).toFixed(1)+'% of the combined portfolio'));
-      }
-      panel.append(node('p','Remaining new cash · '+usd(cash)));
+    host.append(positionTable(positions, rows, budget, cash, mode));
+    if (positions.size) {
+      const overlap = funded.reduce((sum, row) => sum + (positions.has(row.stock.symbol) ? row.amount : 0), 0);
+      host.append(node('p', usd(overlap) + ' of the new allocation goes into existing holdings.'));
     }
     if (!rows.length) { setActivity('complete', reason || 'No allocation available.'); return; }
     const chart = document.createElement('div');
@@ -148,18 +215,7 @@ function allocate() {
     }
     host.append(chart);
     setActivity('complete', 'Allocation calculated · ' + rows.filter(row => row.amount > 0).length + ' stocks and ' + usd(cash) + ' in cash.');
-    const table=document.createElement('table'),head=table.createTHead().insertRow();
-    for (const name of (mode==='whole'?['Stock','Shares','Reference price','Amount']:['Stock','Amount']))
-      head.append(node('th',name));
-    const body=table.createTBody();
-    for (const r of rows) {
-      const row=body.insertRow();row.append(node('th',r.stock.symbol));
-      if (mode==='whole') row.append(node('td',r.shares===null?'Unavailable':String(r.shares)),
-        node('td',r.priceCents?usd(r.priceCents)+' · '+new Date(r.at).toLocaleString():'Price unavailable'));
-      row.append(node('td',usd(r.amount)));
-    }
-    table.createCaption().textContent = mode === 'whole' ? 'Estimated whole-share purchases' : 'Fractional dollar targets';
-    host.append(table,node('p',mode==='whole'?'Estimated using the latest available Alpaca IEX trade within four days. Unpriced allocations stay in cash. If equal targets would fund only one name, the model tries an affordable pair first.':'Dollar targets assume your brokerage supports fractional purchases. Your budget stays in this browser.'));
+    host.append(node('p',mode==='whole'?'Estimated using the latest available Alpaca IEX trade within four days. Unpriced allocations stay in cash. If equal targets would fund only one name, the model tries an affordable pair first.':'Dollar targets assume your brokerage supports fractional purchases. Your budget stays in this browser.'));
   } catch(error) {status.textContent=error.message;setActivity('error',error.message);}
 }
 async function request(months,action='',body) {
@@ -173,6 +229,7 @@ async function load() {
   const version=++ticket;
   setActivity('running', 'Loading the reviewed basket and SPY history…');
   el('research-tools').hidden = true;
+  document.querySelector('.activity-panel').hidden=false;el('status').hidden=false;
   state={};el('track-record').hidden=true;el('research').replaceChildren();el('allocation').replaceChildren();el('allocation-status').textContent='';el('status').textContent='Loading research…';el('access').hidden=true;el('sizing').hidden=el('review').hidden=true;
   el('admin-status').textContent='';
   try {
@@ -180,7 +237,7 @@ async function load() {
     if (version!==ticket) return;
     state=result;const basket=state.published,admin=Object.hasOwn(state,'draft');
     el('status').textContent=basket?'Published research as of '+basket.asOf.slice(0,10)+' · '+basket.months+' month outlook.':'No reviewed stock basket has been published for this horizon yet.';
-    el('track-record').hidden=false;el('sizing').hidden=!basket && !state.history?.length;
+    el('track-record').hidden=false;el('sizing').hidden=false;
     if (basket) {
       describe(basket.stocks,el('research'));
       filterReports();
@@ -206,7 +263,7 @@ async function load() {
         if (state.generationError) el('admin-status').textContent=state.generationError;
       }
     }
-  } catch(error) {if(version===ticket){setActivity('error', error.message);el('status').textContent=error.message;el('access').hidden=![401,403].includes(error.status);}}
+  } catch(error) {if(version===ticket){setActivity('error', error.message);el('status').textContent=error.message;const locked=[401,403].includes(error.status);el('access').hidden=!locked;el('status').hidden=locked;document.querySelector('.activity-panel').hidden=locked;}}
 }
 async function review(action) {
   if (working) return;
