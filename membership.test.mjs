@@ -68,6 +68,20 @@ async function workspace(t, overrides={}) {
   return {root,config,state,p,active,call,event,register,restart,advance:ms=>{clock+=ms;}};
 }
 
+test('forward results protect the full tier and alert preferences follow the paid tier',async t=>{
+  const w=await workspace(t,{STRIPE_LONG_TERM_PRICE_ID:'price_long'}),session=await w.register();
+  const record=()=>w.call('/api/customer/forward-record',{session});
+  const alerts=()=>w.call('/api/customer/alerts',{session});
+  assert.equal((await w.call('/api/customer/forward-record')).status,401);
+  assert.equal((await record()).status,403);assert.equal((await alerts()).status,403);
+  await w.call('/api/billing/checkout',{session,body:{tier:'long_term'}});
+  w.state.subscriptions=[w.active('active','paid',{...w.p,id:'price_long',unit_amount:799})];await w.event('invoice.paid');
+  assert.equal((await record()).status,403);assert.equal((await (await alerts()).json()).full,false);
+  w.state.subscriptions=[w.active()];await w.event('invoice.paid');
+  assert.equal((await (await alerts()).json()).full,true);
+  const res=await record();assert.equal(res.status,200);assert.deepEqual((await res.json()).sessions,[]);
+  assert.equal((await w.call('/api/paper',{session})).status,403);
+});
 test('public origin, HTTPS sessions, protected billing routes and persistence',async t=>{
   const w=await workspace(t);
   assert.throws(()=>launchConfig({NODE_ENV:'production'}));

@@ -49,5 +49,20 @@ export function workspaceAccess(root, config, options){
   }
   return false;
  }
- return {route,current};
+ async function planEvents(){
+  const events=[];
+  for(const p of await published(true)){
+   if (p.symbol!=='SPY') continue;
+   const option=p.optionDetails;
+   const contract=option?'SPY'+option.expiration.replaceAll('-','').slice(2)+(option.type==='call'?'C':'P')+String(Math.round(option.strike*1000)).padStart(8,'0'):null;
+   const base={topic:'spy',title:p.title,contract,publishedAt:p.publishedAt,expiresAt:p.expiresAt,
+     closedAt:p.statusHistory.find(e=>['cancelled','target','stopped'].includes(e.status))?.recordedAt??p.withdrawal?.at};
+   events.push({...base,id:p.id+'-published',at:p.publishedAt,status:'Published',detail:p.entry});
+   for (const [i,e] of p.statusHistory.entries()) if (['entered','cancelled'].includes(e.status))
+    events.push({...base,id:p.id+'-'+i,at:e.recordedAt,status:e.status==='entered'?'Entry confirmed':'Cancelled',detail:e.note});
+   if (p.withdrawal) events.push({...base,id:p.id+'-withdrawn',at:p.withdrawal.at,status:'Withdrawn',detail:p.withdrawal.reason});
+  }
+  return events;
+ }
+ return {route,current,planEvents,recipient:accounts.recipient};
 }

@@ -307,6 +307,8 @@ export function outlookRoutes(root,options={}) {
         const time=new Date(clock()).toISOString();
         archiveBasket(state,state.published,time,true);
         if (publishing) archiveBasket(state,selected,time);
+        (state.basketChanges??=[]).push({id:randomUUID(),at:time,previous:state.published?.id??null,
+          next:publishing?selected.id:null});
       }
       if (publishing) { state.published=selected; state.draft=null; }
       else state.published=null;
@@ -314,6 +316,16 @@ export function outlookRoutes(root,options={}) {
     });
     return updated ? json(200,{updated:true}) : json(409,{error:'The selected report changed or its forecast window ended. Refresh before reviewing it.'});
   }
+  route.basketEvents=async()=>{
+    const events=[];
+    for (const months of horizons) {
+      const state=await readState(join(folder,'stock.basket-'+months+'.json'));
+      const archive=new Map((state.archive??[]).map(r=>[r.basket.id,r.basket]));
+      for (const change of state.basketChanges??[]) events.push({id:'basket-'+change.id,topic:'basket',
+        at:change.at,months,before:archive.get(change.previous),after:archive.get(change.next)});
+    }
+    return events;
+  };
   route.refreshTracking=refresh;
   route.start=()=>{
     if (timer) return;

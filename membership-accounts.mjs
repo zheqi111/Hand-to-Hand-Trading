@@ -158,5 +158,9 @@ export function membershipAccounts(root,config,options={}) {
     void pruneSessions().catch(()=>console.error('Session cleanup failed.'));
     json(200,{user:publicUser(u)});return true;
   }
-  return {current,route};
+  async function recipient(id) {
+    const u=await readRecord(accountPath(id));
+    return u && {email:u.email,role:u.role,...await billing.entitlements(u)};
+  }
+  return {current,route,recipient};
 }

@@ -1,3 +1,4 @@
+import {openingStudy,studyLines} from './opening-study.js';
 import {setActivity, nextPaint} from './agent-activity.js';
 import {simulate,rulesFor,marketTime,walkForward,sessionScore,wideSpread} from './paper-engine.js';
 import {sampleTape} from './paper-sample.js';
@@ -41,6 +42,12 @@ function setDay() {
   segment=[];
   const day=$('day').value;
   tape.frames.forEach((f,i)=>{if(marketTime(Date.parse(f.bar.time)).day===day)segment.push(i);});
+  $('opening-study').hidden=tape.symbol!=='SPY';
+  if (tape.symbol==='SPY') {
+    const study=(live && tape.openingStudy) || openingStudy(segment.map(i=>tape.frames[i]),segment.map(i=>result.points[i]),result.days.find(d=>d.day===day),live);
+    $('opening-study-source').textContent=study.source+' · '+day+' · Underlying price movement';
+    $('opening-study-lines').replaceChildren(...studyLines(study).map(line=>make('p',line)));
+  }
   $('cursor').max=String(segment.length-1); $('cursor').value=$('cursor').max; inspect();
 }
 function inspect() {

@@ -35,6 +35,7 @@
 <div class="metrics" data-options-results><article><span>Net paper P&amp;L</span><strong id="net">—</strong></article><article><span>Win rate</span><strong id="wins">—</strong></article><article><span>Closed trades</span><strong id="count">—</strong></article><article><span>Max drawdown</span><strong id="dd">—</strong></article></div>
 <p id="account-status" class="message" role="status"></p>
 <div class="analysis"><section class="card chart-card"><div class="section-head"><div><h2 id="symbol-title">SPY <small>/ 1 min</small></h2><p><span class="line-key"></span>VWAP <span class="entry-key">◆</span> Entry <span class="exit-key">●</span> Exit</p></div><label class="day-label">Session<select id="day"></select></label></div>
+<section class="panel" id="opening-study" hidden><h2>SPY opening test</h2><p id="opening-study-source"></p><div id="opening-study-lines"></div><small>Both rules use the first confirmed stock signal from the review onward and the same 10:15 and 10:30 ET closing prices. An idle rule holds cash.</small></section>
 <canvas id="chart" height="240" role="img" aria-label="One-minute candles, session VWAP and paper fills"></canvas>
 <div class="scrub"><label for="cursor">Inspect candle</label><input type="range" id="cursor" min="0" max="0" value="0"><output id="clock"></output></div>
 </section><section class="card decision"><div class="section-head"><h2>Agent decision</h2></div><strong class="signal" id="signal">—</strong><p id="why"></p>

@@ -1,3 +1,4 @@
+import {memberAlerts} from './member-alerts.mjs';
 import {workspaceAccess} from './access.mjs';
 import {outlookRoutes} from './news-outlook.mjs';
 import {paperRunner} from './paper-runner.mjs';
@@ -23,6 +24,7 @@ files['/experience.css']='experience.css';
 files['/research-desk.css']='research-desk.css';
 files['/opening-tape.js']='opening-tape.js';
 files['/agent-activity.js']='agent-activity.js';
+for (const asset of ['opening-study.js','member-research.js']) files['/'+asset]=asset;
 files['/agent-lab']='paper-lab.html';
 for (const asset of ['paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
 const horizons = [
@@ -50,6 +52,8 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
  const analyst=photoRoutes(fileURLToPath(dataDir),history);
  const outlook=outlookRoutes(fileURLToPath(dataDir),outlookOptions);
  const paper=paperRunner(fileURLToPath(dataDir),history);
+ const alerts=memberAlerts(fileURLToPath(dataDir),config,{...accountOptions,recipient:access.recipient,
+   events:async()=>(await Promise.all([access.planEvents(),outlook.basketEvents()])).flat()});
  const server=http.createServer(async(req,res)=>{
   const json=(status,value)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value));};
   const host=req.headers.host || '';
@@ -62,6 +66,16 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
   if(config.secure)res.setHeader('Strict-Transport-Security','max-age=31536000');
   try{
    const url=new URL(req.url,config.origin);
+   if(url.pathname==='/api/customer/alerts') return await alerts.route(req,url,await access.current(req),json);
+   if(url.pathname==='/api/customer/forward-record'){
+    const u=await access.current(req);
+    if(u?.role!=='admin' && (u?.subscription!=='active' || u.tier==='long_term'))return json(u?403:401,{error:'Full membership is required for forward results.'});
+    if(req.method!=='GET')return json(405,{error:'Use GET for forward results.'});
+    const record=await paper.memberRecord();
+    const receipts=await alerts.receipts(u);
+    record.timing=receipts.length?await paper.alertTiming(await access.planEvents(),receipts):[];
+    return json(200,record);
+   }
    if(await access.route(req,res,url,json))return;
    if(url.pathname==='/api/outlook'||url.pathname.startsWith('/api/outlook/')) {
      return await outlook(req,url,json,await access.current(req));
@@ -113,8 +127,8 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(body);
   }catch(error){if(error instanceof RequestError)return json(error.status,{error:error.message});json(500,{error:'Unable to read or save local data. Check the server and try again.'});}
  });
- server.on('listening',()=>{paper.start();outlook.start();});
- server.on('close',()=>{paper.stop();outlook.stop();});
+ server.on('listening',()=>{paper.start();outlook.start();alerts.start();});
+ server.on('close',()=>{paper.stop();outlook.stop();alerts.stop();});
  return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

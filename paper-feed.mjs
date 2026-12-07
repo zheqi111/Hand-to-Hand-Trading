@@ -94,7 +94,7 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     const candle = b=>({time:b.t,open:b.o,high:b.h,low:b.l,close:b.c,volume:b.v,vwap:b.vw});
     const repairs = bars.filter(b=>Date.parse(b.t)<nextBar).map(candle);
     const frames = bars.filter(b=>Date.parse(b.t)>=nextBar).map(b=>({
-      at:iso(Date.parse(b.t)+MINUTE),closeMinute:end,bar:candle(b),quotes:[]
+      at:iso(Date.parse(b.t)+MINUTE),receivedAt:iso(observed),closeMinute:end,bar:candle(b),quotes:[]
     }));
     if (repairs.length) frames.at(-1).repairs = repairs;
     // A late start can warm indicators. Only the most recent candle has contemporaneous cross-feed observations.

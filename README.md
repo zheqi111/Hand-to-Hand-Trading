@@ -8,6 +8,18 @@ For public hosting and subscriptions, see [deployment and Stripe setup](DEPLOYME
 
 Open this folder, then run `npm run dev` in the terminal. Visit http://127.0.0.1:5173. Run `npm test` and `npm run check` for verification.
 
+## SPY opening test and member updates
+
+In Agent Lab, choose SPY and inspect the opening test for a recorded session or replay. The 9:35 ET call uses the first five completed bars. At 10:00 ET the original rule keeps its direction and style. The reviewed rule follows the opening decision, requires a pullback in the new opening direction after a switch, or stays in cash after a stand-aside. Each arm takes the first qualifying direction, RSI, VWAP and price-pattern signal from 10:00 until the endpoint. Its signed stock-price change is measured from that signal's close to the exact 10:15 or 10:30 close. A complete window without a trigger scores zero. These are underlying-price observations. Option execution and option risk rules run separately.
+
+Start the existing forward SPY stock monitor to record with IEX. Each batch records its real arrival time. Old tapes can be reconstructed. Only timely, arrival-stamped forward windows enter the paired average, once per date, preferring the IEX session when both feeds exist. Missing minutes stay visible. The full member workspace includes closed paper trades after fees, drawdowns, matched adaptive and fixed comparisons, and observed 50% and 100% bid touches while held. An early exit or a missing closing bid can leave targets unresolved.
+
+Members can opt in to email in the member workspace and confirm from the link sent to their account address. Full members can follow reviewed SPY publications, confirmations, cancellations and withdrawals. Both paid tiers can follow basket publications and withdrawals for all horizons and save a dollar budget and reserve for fractional target comparisons. Delivery uses the existing Resend sender configuration, rechecks entitlement, and retries recent events for up to 24 hours. Preferences, delivery receipts and study snapshots use the existing persistent data directory.
+
+The expanded SPY study scores four opening policies on each complete window. The direction-only and style-only alternatives isolate the two changes in a switched call. A fifth arm applies a fresh GEX requirement and a trend-efficiency floor of 0.64 to positive-GEX breakouts. The journal shows the first qualifying signal, its signed stock movement, and missing GEX minutes. Historical study snapshots retain their original version.
+
+For confirmed SPY publication emails, the member track record checks the first observed exact-contract ask within 30 seconds after each of the 30, 60, and 180 second marks following email provider acceptance. A matching open paper position supplies the reference entry and detection time if exactly one matches. Plan validity follows recorded publication expiry and closure. Delivery to an inbox and actual fills are unobserved. Portfolio members can enter existing ticker market values alongside new cash to compare combined dollar and percentage exposure.
+
 ## Choose a trading horizon
 
 The homepage links to three research views. **Day trading** and **Short-term** open the same minute-based Agent Lab at `/research/day-trading` and `/research/short-term`. Both use the existing paper execution and exit rules. **Long-term** opens `/research/long-term` and uses a separate news agent for 3, 6 or 12 month market outlooks.

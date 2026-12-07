@@ -21,6 +21,7 @@
   <p id="status" role="status">Loading research…</p>
   <p id="access" hidden><a href="/#basket-preview">Explore the free basket preview</a> or <a href="/billing?plan=long_term">view the Long Term plan and sign in</a>.</p>
   <section id="sizing" hidden aria-label="Portfolio estimate">
+    <label>Current holdings in USD, one per line <textarea id="existing-holdings" placeholder="MSFT 1500"></textarea></label><div id="combined-holdings" aria-live="polite"></div>
     <form id="budget-form" class="controls">
       <label>Available cash in USD<input id="budget" type="text" inputmode="decimal" autocomplete="off" placeholder="e.g. 2500.00" required></label>
       <label>Allocation method<select id="mode"><option value="dollars">Dollar amounts</option><option value="whole">Whole shares</option></select></label>
