@@ -82,3 +82,20 @@ export function sizeBasket(buys,budget,mode,quotes,now) {
   }
   return {rows,cash:budget-rows.reduce((sum,r)=>sum+r.amount,0),reason:''};
 }
+
+export function limitPurchases(plan, positions, budget, percent, mode) {
+  const total = [...positions.values()].reduce((sum, value) => sum + value, budget);
+  const ceiling = Math.floor(total * percent / 100);
+  const rows = plan.rows.map(row => {
+    const room = Math.max(0, ceiling - (positions.get(row.stock.symbol) || 0));
+    const limit = Math.min(row.amount, room);
+    const shares = mode === 'whole' && row.priceCents ? Math.floor(limit / row.priceCents) : row.shares;
+    return {...row, shares, amount: mode === 'whole' ? (shares || 0) * (row.priceCents || 0) : limit};
+  });
+  // A cap can make the original two-stock purchase infeasible.
+  if (rows.filter(row => row.amount > 0).length === 1) {
+    for (const row of rows) { row.amount = 0; if (row.shares !== null) row.shares = 0; }
+    return {rows, cash:budget, reason:'The cap leaves fewer than two purchases. The new cash stays uninvested.'};
+  }
+  return {rows, cash:budget - rows.reduce((sum, row) => sum + row.amount, 0), reason:plan.reason};
+}

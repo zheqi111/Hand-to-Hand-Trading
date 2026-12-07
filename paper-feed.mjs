@@ -118,9 +118,9 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     }
     return prices;
   }
-  async function firstSession(start,end) {
+  async function calendarSession(start,end,last = false) {
     const days=await read('https://paper-api.alpaca.markets','/v2/calendar',{start,end},'Alpaca');
-    return days.map(d=>d.date).filter(d=>d>=start && d<=end).sort()[0] ?? null;
+    return days.map(d=>d.date).filter(d=>d>=start && d<=end).sort().at(last ? -1 : 0) ?? null;
   }
   async function dailyCloses(symbols,date,adjustment,asof) {
     const params={symbols:symbols.join(','),timeframe:'1Day',start:date+'T00:00:00Z',
@@ -136,5 +136,5 @@ export function makeFeed({env = process.env, request = fetch, now = Date.now} = 
     } while (params.page_token);
     return closes;
   }
-  return {collect,latestBid,latestStockPrices,firstSession,dailyCloses,configured:()=>feedConfig(env)};
+  return {collect,latestBid,latestStockPrices,firstSession:calendarSession,lastSession:(start,end)=>calendarSession(start,end,true),dailyCloses,configured:()=>feedConfig(env)};
 }

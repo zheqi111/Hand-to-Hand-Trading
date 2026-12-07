@@ -40,6 +40,14 @@ try {
     assert.equal(await app.locator('.trade-card').count(),0);
     await link('Explore Long Term').click();
     await app.locator('#allocation table').waitFor();
+    await app.getByText('Why MSFT?', {exact:true}).click();
+    await app.getByRole('link',{name:'Demo assumption'}).first().waitFor();
+    await app.locator('#sizing-rule').selectOption('cap');
+    await button('Save this basket').click();
+    await app.getByText('Basket saved.',{exact:true}).waitFor();
+    await app.locator('#saved-baskets summary').first().click();
+    assert.match(await app.locator('#saved-baskets').innerText(), /SPY/);
+    await app.locator('#sizing-rule').selectOption('equal');
     await app.locator('#mode').selectOption('whole');
     await app.locator('#budget').fill('500');
     await button('Calculate allocation').click();
