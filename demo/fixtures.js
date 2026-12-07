@@ -24,7 +24,32 @@ document.addEventListener('click', event => {
 window.fetch = async (path, options) => {
   const url = new URL(path, 'https://demo.invalid');
   let payload, status = 200;
-  if (options?.method && options.method !== 'GET') {
+  if (url.pathname === '/api/outlook/basket/saved') {
+    const months = Number(url.searchParams.get('months'));
+    const sample = exampleBasket(months);
+    const body = options?.body ? JSON.parse(options.body) : null;
+    let record;
+    if (body) {
+      const {positions,cash,budget} = body;
+      const savedAt = sample.published.asOf, date = savedAt.slice(0,10);
+      const prices = Object.fromEntries(Object.entries(sample.quotes).map(([ticker,q])=>[ticker,q.cents/100]));
+      prices.SPY = 400;
+      const total = positions.reduce((sum,p)=>sum+p.amount,cash);
+      const priced = positions.every(p=>Number.isFinite(prices[p.symbol]));
+      record = {id:JSON.stringify([date,positions,cash,budget]),savedAt,positions,cash,budget,total,changes:[],
+        entry:priced ? {date,prices} : null,mark:priced ? {date,value:total,benchmark:total} : null};
+    }
+    payload = await new Promise(resolve => {
+      const id = crypto.randomUUID();
+      function receive(event) {
+        if (event.source !== parent || event.data?.kind !== 'saved-demo-response' || event.data.id !== id) return;
+        removeEventListener('message',receive);
+        resolve({records:event.data.records});
+      }
+      addEventListener('message',receive);
+      parent.postMessage({kind:'saved-demo',months,id,record},'*');
+    });
+  } else if (options?.method && options.method !== 'GET') {
     payload = {error:'Account changes and checkout are disabled in the demo.'}; status = 403;
   } else if (url.pathname === '/api/account') {
     payload = {user:null,billingConnected:false};

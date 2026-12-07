@@ -116,6 +116,18 @@ try{
   await page.locator('#existing-holdings').fill('');
   await page.getByRole('button',{name:'Remove',exact:true}).click();
   assert.match(await microsoft.innerText(), /\$500.01/);
+  await microsoft.getByText('Why MSFT?').click();
+  await microsoft.getByRole('link',{name:'Test issuer filing'}).waitFor();
+  await page.getByLabel('Purchase sizing').selectOption('cap');
+  assert.match(await page.locator('#allocation-status').innerText(), /Cash remaining \$500.01/);
+  await page.getByRole('button',{name:'Save this basket'}).click();
+  await page.getByText('Basket saved.',{exact:true}).waitFor();
+  await page.reload();
+  const saved = page.locator('#saved-baskets details');
+  await saved.locator('summary').click();
+  assert.match(await saved.innerText(), /Starting portfolio \$1,000.01/);
+  assert.match(await saved.innerText(), /Uninvested cash \$500.01/);
+  await page.getByLabel('Available cash in USD').fill('1000.01');
   await page.getByLabel('Allocation method').selectOption('whole');
   assert.match(await page.locator('#allocation-status').innerText(),/Cash remaining \$1,000\.01/);
   assert.match(await page.locator('#track-summary').innerText(),/1 of 1 completed baskets beat SPY/);

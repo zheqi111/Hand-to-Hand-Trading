@@ -22,7 +22,7 @@ for (const [name, file] of Object.entries(pageFiles)) {
     .replace('<!-- trading horizons -->','');
   if (name === 'home') html = html.replace('<section id="account"', '<section hidden id="account"');
   if (name === 'basket') {
-    html = html.replace('<h1>Long-term stock portfolio</h1>', '<h1>Long-term stock portfolio</h1><p id="demo-assumptions">Sample research, prices and benchmark returns.</p>')
+    html = html.replace('Track this horizon’s saved dollar allocations from the next trading session’s close. Cash earns zero. SPY starts with the same total.', 'Demo baskets stay in this browser and use fixed fictional prices. Unpriced holdings stay pending.').replace('<h1>Long-term stock portfolio</h1>', '<h1>Long-term stock portfolio</h1><p id="demo-assumptions">Sample research, prices and benchmark returns.</p>')
       .replace('id="budget" type=', 'id="budget" value="1000" type=')
       .replace('<p><a href="/research/long-term">Browse long-term outlooks</a></p>', '');
   }

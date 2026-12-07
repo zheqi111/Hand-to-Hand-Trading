@@ -51,7 +51,22 @@ function render() {
   app.replaceWith(next);
   app = next;
 }
+const demoSavings = new Map();
 addEventListener('message', event => {
+  if (event.source === app.contentWindow && event.data?.kind === 'saved-demo') {
+    const {months,id,record} = event.data;
+    if (![3,6,12].includes(months)) return;
+    const key = 'hth-demo-baskets-v1-'+months;
+    let records = demoSavings.get(key) || [];
+    try { records = JSON.parse(localStorage.getItem(key)) || records; } catch {}
+    if (record && !records.some(r=>r.id===record.id)) {
+      records = [record,...records].slice(0,100);
+      demoSavings.set(key,records);
+      try { localStorage.setItem(key,JSON.stringify(records)); } catch {}
+    }
+    event.source.postMessage({kind:'saved-demo-response',id,records},'*');
+    return;
+  }
   if (event.source !== app.contentWindow || event.data?.kind !== 'hth-demo') return;
   const {page,tier,review} = event.data;
   if (!Object.hasOwn(pages,page)) return;

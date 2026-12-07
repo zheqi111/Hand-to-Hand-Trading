@@ -45,10 +45,19 @@
           <label>One ticker and dollar value per line<textarea id="existing-holdings" placeholder="MSFT 1500"></textarea></label>
         </details>
       </details>
+      <div class="controls">
+        <label>Purchase sizing<select id="sizing-rule"><option value="equal">Equal targets</option><option value="cap">Cap new purchases</option></select></label>
+        <label>Position limit<select id="position-limit"><option>10</option><option>20</option><option selected>25</option><option>33</option><option>50</option></select>percent of total portfolio</label>
+      </div>
       <button type="submit" class="primary">Calculate allocation</button>
     </form>
     <p id="allocation-status" role="status"></p>
     <div id="allocation" class="portfolio-scroll"></div>
+    <button id="save-portfolio" type="button" hidden>Save this basket</button>
+    <section aria-labelledby="saved-title"><h2 id="saved-title">Your saved baskets</h2>
+      <p>Track this horizon’s saved dollar allocations from the next trading session’s close. Cash earns zero. SPY starts with the same total.</p>
+      <p id="save-status" role="status"></p><div id="saved-baskets"></div>
+    </section>
     <section id="research-tools" hidden aria-labelledby="research-heading">
       <h2 id="research-heading">Company research</h2>
       <div class="controls">

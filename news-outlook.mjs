@@ -1,3 +1,4 @@
+import {savedPortfolios} from './saved-portfolios.mjs';
 import {randomUUID} from 'node:crypto';
 import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -179,6 +180,7 @@ export function outlookRoutes(root,options={}) {
   const quoteCache=new Map();
   const feed=options.trackingFeed || makeFeed();
   const clock=options.now || Date.now;
+  const personal = savedPortfolios(join(root,'saved-portfolios'),feed,clock);
   const getPrices=options.stockPrices || feed.latestStockPrices;
   let trackingJob,timer;
   function pricesFor(basket) {
@@ -249,6 +251,12 @@ export function outlookRoutes(root,options={}) {
     const reader = admin || user?.subscription === 'active';
     if (!reader) return json(user?403:401,{error:'Sign in with an active membership to view long-term research.'});
     if (req.method!=='GET' && req.method!=='POST') return json(405,{error:'Method not allowed.'});
+    if (url.pathname==='/api/outlook/basket/saved') {
+      const months = Number(url.searchParams.get('months'));
+      if (!horizons.includes(months)) return json(400,{error:'Choose a supported horizon.'});
+      const state = await readState(join(folder,'stock.basket-'+months+'.json'));
+      return personal(req,json,user,months,state.published);
+    }
     if (req.method==='POST' && !admin) return json(403,{error:'Administrator access required.'});
     const basket=url.pathname==='/api/outlook/basket' || url.pathname.startsWith('/api/outlook/basket/');
     let selection;
