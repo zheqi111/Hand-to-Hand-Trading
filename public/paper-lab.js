@@ -163,6 +163,56 @@ function journal(){
       jump.onclick=()=>{ $('day').value=day;setDay();const j=segment.findLastIndex(i=>Date.parse(tape.frames[i].at)<=Date.parse(t.exitSeenAt));if(j>=0){$('cursor').value=j;inspect();$('chart').scrollIntoView({block:'center'});}};
       const pnl=make('span',usd(t.pnl));tone(pnl,t.pnl);rows.push(cells([jump,t.id,t.strategy,usd(t.entry),t.plannedLoss==null?'Not recorded':usd(t.plannedLoss)+' / '+usd(t.riskBudget),t.review?t.review.pct+'% gross / bid '+usd(t.review.thresholdBid):'None',usd(t.exit),t.reason,pnl]));
     }
+  }else if(view==='exit-review'){
+    columns(['Exit reason','Closed trades','Winners','Win rate','Net P&L','Average P&L']);
+    $('detail').textContent='Closed paper trades grouped by their recorded exit reason. Gains and losses include fees.';
+    const groups = new Map();
+    for (const t of result.trades) {
+      const reason = t.reason || 'Unspecified';
+      const group = groups.get(reason) || {count:0,wins:0,net:0};
+      group.count++;
+      group.wins += Number(t.pnl > 0);
+      group.net += t.pnl;
+      groups.set(reason,group);
+    }
+    for (const [reason,g] of [...groups].sort((a,b)=>a[1].net-b[1].net))
+      rows.push(cells([reason,g.count,g.wins,percent(g.wins/g.count),usd(g.net),usd(g.net/g.count)]));
+  }else if(view==='risk-review'){
+    columns(['Closed trade','Exit reason','Planned loss','Actual loss','Loss above plan']);
+    const losses = result.trades.filter(t=>t.pnl<0);
+    let breaches = 0, measured = 0;
+    const overage = t => Number.isFinite(t.plannedLoss) ? Math.max(0,Math.round((-t.pnl-t.plannedLoss)*100)) : null;
+    for (const t of losses.sort((a,b)=>(overage(b) ?? -1)-(overage(a) ?? -1))) {
+      const extra = overage(t);
+      if (extra !== null) {
+        measured++;
+        breaches += Number(extra>0);
+      }
+      rows.push(cells([t.id,t.reason,extra===null?'Unavailable':usd(t.plannedLoss),usd(-t.pnl),extra===null?'Unavailable':usd(extra/100)]));
+    }
+    $('detail').textContent=breaches+' of '+measured+' measured losses exceeded the entry plan. '+(losses.length-measured)+' losses have no recorded plan.';
+  }else if(view==='drawdowns'){
+    columns(['First losing exit ET','Deepest point ET','Maximum decline','Recovered ET','Trades through recovery or latest exit']);
+    $('detail').textContent='Each decline starts below the prior high in cumulative closed-trade P&L. Recovery occurs when closed trades regain that high.';
+    const stamp = t => marketTime(Date.parse(t)).day+' '+et(t);
+    let net = 0, peak = 0, episode = null;
+    const episodes = [];
+    for (const t of [...result.trades].sort((a,b)=>Date.parse(a.exitSeenAt || a.exitTime)-Date.parse(b.exitSeenAt || b.exitTime))) {
+      const at = t.exitSeenAt || t.exitTime;
+      net += Math.round(t.pnl*100);
+      if (!episode && net<peak) {
+        episode = {start:at,trough:at,depth:0,count:0};
+        episodes.push(episode);
+      }
+      if (episode) {
+        episode.count++;
+        if (peak-net>episode.depth) {episode.depth=peak-net;episode.trough=at;}
+        if (net>=peak) {episode.recovery=at;episode=null;}
+      }
+      peak=Math.max(peak,net);
+    }
+    for (const e of episodes.reverse()) rows.push(cells([stamp(e.start),stamp(e.trough),usd(e.depth/100),e.recovery?stamp(e.recovery):'Still below peak',e.count]));
+    if (!rows.length) { const row=cells(['No closed-trade drawdown in this selection.']);row.firstChild.colSpan=5;rows.push(row); }
   }else if(view==='cancelled'){
     columns(['Cancelled at ET','Contract','Setup','Reason']);
     $('detail').textContent='Each rejected fill retains its original decision and the reason it was cancelled.';
