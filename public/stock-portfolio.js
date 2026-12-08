@@ -186,6 +186,46 @@ function positionTable(positions, rows, budget, cash, mode, equal, capped, limit
   panel.append(table, node('p', 'Remaining cash: ' + usd(cash) + ' · ' + (100 * cash / total).toFixed(1) + '% of the portfolio.'));
   return panel;
 }
+function allocationTools(positions, cash, cap, months) {
+  const panel = document.createElement('section');
+  const holdings = [...positions].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]));
+  const invested = holdings.reduce((sum, row) => sum + row[1], 0);
+  const total = invested + cash;
+  panel.append(node('h3','Stress test this allocation'));
+  const label = node('label','Hypothetical price change ');
+  const scenario = document.createElement('select');
+  for (const [name, shock] of [['All stocks fall 10%', -0.1], ['All stocks rise 10%', 0.1], ['Largest holding falls 20%', -0.2]]) {
+    const option = node('option', name);
+    option.value = String(shock);
+    scenario.append(option);
+  }
+  const outcome = node('p','');
+  outcome.setAttribute('aria-live','polite');
+  function calculate() {
+    const single = scenario.selectedIndex === 2;
+    const exposed = single ? holdings[0]?.[1] || 0 : invested;
+    const change = Math.round(exposed * Number(scenario.value));
+    const scope = single && holdings.length ? 'Shock applied to '+holdings[0][0]+'. ' : '';
+    outcome.textContent = scope+'Portfolio value '+usd(total+change)+' · Change '+usd(change)+' · Cash held flat at '+usd(cash)+'.';
+  }
+  scenario.onchange = calculate;
+  calculate();
+  label.append(scenario);
+  const download = node('button','Download allocation CSV');
+  download.type = 'button';
+  download.onclick = () => {
+    const rows = [['Asset','Allocation USD','Portfolio weight %','Research horizon months','Purchase sizing'],
+      ...[...holdings,['Cash',cash]].map(([symbol,value]) => [symbol,(value/100).toFixed(2),(100*value/total).toFixed(4),months,cap])];
+    const url = URL.createObjectURL(new Blob([rows.map(row => row.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'basket-allocation-'+months+'m.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+  };
+  panel.append(label,outcome,download);
+  return panel;
+}
 function allocate() {
   showHistory();
   const host=el('allocation'),status=el('allocation-status');
@@ -225,6 +265,7 @@ function allocate() {
     const combined = new Map(positions);
     for (const row of funded) combined.set(row.stock.symbol,(combined.get(row.stock.symbol) || 0)+row.amount);
     if (rows.length) {
+      host.append(allocationTools(combined,cash,el('sizing-rule').value === 'cap' ? limit+'% cap' : 'Equal targets',el('months').value));
       savePayload = {publication:state.published.id,budget,cash,positions:[...combined].map(([symbol,amount])=>({symbol,amount}))};
       el('save-portfolio').hidden=false;
     }
@@ -260,6 +301,25 @@ function renderSaved(records) {
   const host = el('saved-baskets');
   host.replaceChildren();
   if (!records.length) host.append(node('p','No baskets saved for this horizon.'));
+  if (records.length) {
+    const table = document.createElement('table');
+    table.append(node('caption','Saved basket returns against SPY'));
+    const headers = table.createTHead().insertRow();
+    for (const title of ['Saved / holdings','Starting value','Measured through','Basket','SPY','Excess return']) headers.append(node('th',title));
+    const body = table.createTBody();
+    for (const record of records) {
+      const row = body.insertRow();
+      const mark = record.mark;
+      const pct = value => ((value / record.total - 1)*100).toFixed(2)+'%';
+      for (const value of [record.savedAt.slice(0,10)+' · '+(record.positions.map(p=>p.symbol).join(', ') || 'Cash'),usd(record.total),
+        mark?.date || 'Pending',mark ? pct(mark.value) : '—',mark ? pct(mark.benchmark) : '—',
+        mark ? ((mark.value-mark.benchmark)/record.total*100).toFixed(2)+' pp' : '—']) row.insertCell().textContent=value;
+    }
+    const scroll = document.createElement('div');
+    scroll.className = 'portfolio-scroll';
+    scroll.append(table);
+    host.append(scroll);
+  }
   for (const r of records) {
     const details = document.createElement('details');
     details.append(node('summary', r.savedAt.slice(0,10)+' · '+usd(r.total)+' · '+(r.positions.map(p=>p.symbol).join(', ') || 'Cash')),
