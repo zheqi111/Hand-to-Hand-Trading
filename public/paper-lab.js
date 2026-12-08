@@ -163,6 +163,33 @@ function journal(){
       jump.onclick=()=>{ $('day').value=day;setDay();const j=segment.findLastIndex(i=>Date.parse(tape.frames[i].at)<=Date.parse(t.exitSeenAt));if(j>=0){$('cursor').value=j;inspect();$('chart').scrollIntoView({block:'center'});}};
       const pnl=make('span',usd(t.pnl));tone(pnl,t.pnl);rows.push(cells([jump,t.id,t.strategy,usd(t.entry),t.plannedLoss==null?'Not recorded':usd(t.plannedLoss)+' / '+usd(t.riskBudget),t.review?t.review.pct+'% gross / bid '+usd(t.review.thresholdBid):'None',usd(t.exit),t.reason,pnl]));
     }
+  }else if(view==='entry-hour' || view==='hold-time'){
+    const hourly = view==='entry-hour';
+    columns([hourly?'Entry hour ET':'Time held','Closed trades','Wins','Win rate','Net P&L','Average trade']);
+    $('detail').textContent=hourly?'Trades grouped by the hour of their entry fill in New York.':'Elapsed time between entry and exit fills for closed paper trades.';
+    const buckets = new Map();
+    const durations = ['Under 5 min','5 to under 15 min','15 to under 30 min','30 min or longer'];
+    for (const t of result.trades) {
+      const start=Date.parse(t.entryTime), minutes=(Date.parse(t.exitTime)-start)/60000;
+      const label=hourly && Number.isFinite(start) ? et(start).slice(0,2)+':00' :
+        !hourly && minutes>=0 ? durations[Number(minutes>=5)+Number(minutes>=15)+Number(minutes>=30)] : 'Unknown';
+      const g=buckets.get(label) || {n:0,wins:0,net:0};
+      g.n++; g.wins+=Number(t.pnl>0); g.net+=t.pnl;
+      buckets.set(label,g);
+    }
+    const labels=hourly?[...buckets.keys()].sort():[...durations,'Unknown'];
+    for (const label of labels) {
+      const g=buckets.get(label);
+      if(g) rows.push(cells([label,g.n,g.wins,percent(g.wins/g.n),usd(g.net),usd(g.net/g.n)]));
+    }
+  }else if(view==='cost-trial'){
+    columns(['Extra cost per side per contract','Closed trades','Extra total cost','Adjusted net P&L','Adjusted win rate']);
+    $('detail').textContent='Hypothetical extra execution costs on both sides of each one-contract trade. Recorded fills and trade selection stay fixed.';
+    if(result.trades.length) for (const side of [0,0.50,1,2.50,5]) {
+      const n=result.trades.length, cost=2*side*n;
+      const wins=result.trades.filter(t=>Math.round(t.pnl*100)>side*200).length;
+      rows.push(cells([usd(side),n,usd(cost),usd(result.summary.net-cost),percent(wins/n)]));
+    }
   }else if(view==='exit-review'){
     columns(['Exit reason','Closed trades','Winners','Win rate','Net P&L','Average P&L']);
     $('detail').textContent='Closed paper trades grouped by their recorded exit reason. Gains and losses include fees.';
