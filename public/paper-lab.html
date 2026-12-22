@@ -12,7 +12,7 @@
 <section id="lesson" aria-label="Guided paper trade" hidden>
   <div class="lesson-top">
     <div><strong class="eyebrow">GUIDED REPLAY · SIMULATED DATA</strong>
-    <h2>Follow a paper trade</h2></div>
+    <h2>Would you take this trade?</h2></div>
     <div class="selector">
       <button id="prior-example" aria-label="Previous example">←</button>
       <select id="examples" aria-label="Choose a paper trade"></select>
@@ -29,6 +29,7 @@
         <input id="seek" type="range" aria-label="Trade timeline">
         <button id="next-minute" aria-label="Next candle">+1m</button>
       </div>
+      <div id="checks" aria-label="Market readings"></div>
     </div>
     <div class="coach">
       <div class="phases" role="group" aria-label="Jump to a trade stage">
@@ -39,14 +40,30 @@
         <h3 id="lesson-title"></h3><p id="lesson-copy"></p>
       </div>
       <div id="ticket"></div>
+      <div id="bid-track" hidden>
+        <div><span>Stop</span><span>Option bid</span><span>Target</span></div>
+        <div class="bid-line"><i id="bid-marker"></i></div>
+      </div>
       <button class="primary" id="play-trade">Play trade</button>
+      <button id="skip-trade">Skip this trade</button>
+      <button id="continue-trade" hidden>Next practice trade →</button>
       <button id="try-exit" hidden>Practice selling now</button>
       <span class="sr-only" id="announcement" role="status"></span>
     </div>
   </div>
+  <section id="practice-score" aria-label="Practice score" hidden>
+    <div><strong id="practice-count"></strong><progress id="practice-progress" aria-label="Practice progress"></progress></div>
+    <div>Your result<b id="practice-net"></b></div>
+    <div>Agent result<b id="practice-agent"></b></div>
+    <div>Difference<b id="practice-edge"></b></div>
+    <details><summary>Review decisions</summary>
+      <p>Each trade counts once. Finishing another attempt replaces its score. Scores reset with a new replay or page refresh.</p>
+      <div class="scroll"><table><thead><tr><th>Trade</th><th>Choice</th><th>You</th><th>Agent</th><th>Difference</th></tr></thead><tbody id="practice-log"></tbody></table></div>
+    </details>
+  </section>
   <details class="explain"><summary>How do I read this chart?</summary>
-    <div><p><b>Candles</b> show one minute of SPY prices. Green means the price rose, pink means it fell. The thin lines mark the high and low.</p>
-    <p><b>VWAP</b> is the gold line. It averages prices since the open, giving more weight to minutes with more shares traded. <b>RSI</b> measures recent momentum on a scale from 0 to 100.</p>
+    <div><p><b>Candles</b> show one minute of SPY prices. Green means the price rose, pink means it fell. The thin lines mark the high and low. Trend efficiency measures how directly price traveled. The agent looks for at least 32%. Green readings support the original direction.</p>
+    <p><b>VWAP</b> is the gold line. It averages prices since the open, giving more weight to minutes with more shares traded. <b>RSI</b> measures recent momentum on a scale from 0 to 100. The agent reads 53 or higher as upward momentum and 47 or lower as downward momentum.</p>
     <p><b>Option prices</b> are separate from SPY. The simulation pays the seller’s ask and exits at a buyer’s bid. The stop triggers an exit, and the bid can be lower than the stop.</p></div>
   </details>
 </section>
