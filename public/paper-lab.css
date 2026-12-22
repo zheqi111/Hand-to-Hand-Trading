@@ -69,3 +69,32 @@ canvas{display:block;width:100%;height:222px;margin:14px 0 4px}.scrub{border-top
   .selector select {flex:1;min-width:0}
   .explain div {gap:4px}
 }
+
+#checks, #practice-score {display:grid;gap:12px}
+#checks {grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px;padding-top:15px;border-top:1px solid #2b3d44}
+#checks div, #practice-score>div {display:grid;gap:4px;font-size:.8rem;color:#afc1cb;align-content:center}
+#checks b, #practice-score b {font:600 .95rem/1.35 'IBM Plex Mono',monospace}
+#checks .neutral {color:#f4c677}
+#practice-score {grid-template-columns:1.4fr repeat(3,1fr);padding:17px 24px;border-top:1px solid #304046;background:#111a1e}
+#practice-score strong {color:#e1eaea;font-size:.92rem}
+#practice-progress {width:90%;accent-color:#8bdcba;height:8px}
+#practice-score details {grid-column:1/-1;min-width:0}
+#practice-score summary {cursor:pointer;font-size:.88rem;color:#bcdfcd}
+#practice-score p {font-size:.87rem}
+#practice-score button {padding:4px 8px}
+#bid-track>div:first-child {display:flex;justify-content:space-between;color:#bfd0d2;font-size:.78rem}
+.bid-line {height:5px;margin:8px 5px;background:linear-gradient(90deg,#e7928b,#616f78 38%,#7be9bd);border-radius:6px;position:relative}
+#bid-marker {position:absolute;top:50%;transform:translate(-50%,-50%);background:#f7ffff;border-radius:50%;width:11px;height:11px;box-shadow:0 0 9px #bdffda}
+@media(prefers-reduced-motion:no-preference) {
+  #bid-marker {transition:left .15s ease-out}
+}
+#lesson .coach {gap:12px}
+#lesson .coach button {min-height:42px}
+#lesson .coach #continue-trade {color:var(--lime);border-color:#679178}
+@media(max-width:600px) {
+  #practice-score {padding:15px;grid-template-columns:1fr 1fr}
+  #checks {gap:6px;margin-top:10px;padding-top:10px}
+  #checks div {font-size:.72rem;align-content:start}
+  #checks b {font-size:.78rem}
+  #lesson-chart {height:145px}
+}

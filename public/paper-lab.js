@@ -100,9 +100,57 @@ function draw(end,el=$('chart'),indices=segment) {
 // The lesson follows the exact observations used by the sample simulation.
 let lessonTrade, lessonFrames, entryFrame, lessonTimer, practiceExit;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const decisions = new Map();
+let choice = null;
+
+function recordDecision() {
+  const index = Number($('examples').value);
+  const agent = lessonTrade.pnl;
+  const net = choice==='Skip' ? 0 : practiceExit?.net ?? agent;
+  decisions.set(index,{agent, net, action:practiceExit ? 'Sold at '+practiceExit.time : choice});
+  let yours = 0, theirs = 0;
+  const log = $('practice-log');
+  log.replaceChildren();
+  for (const [number,row] of decisions) {
+    yours += Math.round(row.net*100);
+    theirs += Math.round(row.agent*100);
+    const link = make('button','Trade '+(number+1));
+    link.onclick = () => {
+      chooseTrade(number);
+      $('play-trade').focus();
+    };
+    log.append(cells([link,row.action,usd(row.net),usd(row.agent),usd(row.net-row.agent)]));
+  }
+  $('practice-progress').max = result.trades.length;
+  $('practice-progress').value = decisions.size;
+  $('practice-count').textContent = decisions.size+' of '+result.trades.length+' practiced';
+  for (const [id,cents] of [['practice-net',yours],['practice-agent',theirs],['practice-edge',yours-theirs]]) {
+    $(id).textContent = usd(cents/100);
+    tone($(id),cents);
+  }
+  $('practice-score').hidden = false;
+}
+
+function marketReadings(point,side) {
+  const checks = $('checks');
+  checks.replaceChildren();
+  function reading(name,value,aligned) {
+    const card = make('div','');
+    const label = make('b',value);
+    label.className = aligned ? 'positive' : 'neutral';
+    card.append(make('span',name),label);
+    checks.append(card);
+  }
+  const gap = point.close-point.vwap;
+  reading('Price vs VWAP',usd(Math.abs(gap))+(gap>=0?' above':' below'),side*gap>0);
+  reading('Momentum',point.rsi>=53?'Rising':point.rsi<=47?'Falling':'Mixed',side*(point.rsi-50)>=3);
+  reading('Trend efficiency',percent(point.trendEfficiency),point.trendEfficiency>=0.32);
+}
 
 function resetLesson() {
   pauseLesson();
+  decisions.clear();
+  $('practice-score').hidden = true;
   $('lesson').hidden = live || tape !== sample || !result.trades.length;
   if ($('lesson').hidden) return;
   $('examples').replaceChildren(...result.trades.map((trade,index) =>
@@ -113,6 +161,7 @@ function resetLesson() {
 function chooseTrade(index) {
   pauseLesson();
   lessonTrade = result.trades[index];
+  choice = null;
   practiceExit = null;
   $('examples').value = String(index);
   $('prior-example').disabled = index === 0;
@@ -143,6 +192,11 @@ function showMoment(moment) {
   const trade = lessonTrade;
   const setup = moment < entryFrame;
   const done = moment === Number(slider.max);
+  if (setup || !done && choice==='Skip') choice = null;
+  if (done && choice) recordDecision();
+  $('skip-trade').hidden = !setup;
+  $('continue-trade').hidden = !done || !result.trades.some((_,i)=>i!==Number($('examples').value) && !decisions.has(i));
+  marketReadings(point,trade.side);
   const direction = trade.side>0 ? 'call' : 'put';
   const phase = setup ? 'setup' : done ? 'exit' : 'entry';
   for (const name of ['setup','entry','exit']) {
@@ -156,6 +210,11 @@ function showMoment(moment) {
   $('seek').setAttribute('aria-valuetext',et(frame.at)+' ET · '+point.label);
   draw(moment,$('lesson-chart'),lessonFrames);
   const bid = frame.quotes.find(q=>q.id===trade.id)?.bid;
+  $('bid-track').hidden = setup || done || !(bid>0);
+  if (!$('bid-track').hidden) {
+    const fraction = (bid-trade.stopBid)/(trade.targetBid-trade.stopBid);
+    $('bid-marker').style.left = Math.max(0,Math.min(1,fraction))*100+'%';
+  }
   const sellNow = $('try-exit');
   sellNow.hidden = setup || done || !(bid>0);
   const ticket = $('ticket');
@@ -168,7 +227,9 @@ function showMoment(moment) {
   let title, copy;
   if (setup) {
     title = 'Watch for a '+direction;
-    copy = 'The agent expects SPY to move '+(trade.side>0?'up':'down')+'. A '+direction+' is the option it uses for that view. It waits one more candle to confirm.';
+    const move = trade.side>0?'up':'down';
+    const pattern = trade.strategy==='Breakout' ? 'SPY broke '+(trade.side>0?'above the previous five highs':'below the previous five lows') : 'SPY resumed moving '+move+' after a brief reversal';
+    copy = pattern+'. The agent expects a move '+move+' and will simulate buying one '+direction+' if the next candle confirms.';
     item('Setup',trade.strategy);
     item('Average price · VWAP',point.vwap==null?'Unavailable':usd(point.vwap));
     item('Paper position','Waiting');
@@ -178,13 +239,17 @@ function showMoment(moment) {
     item('Buy price × 100',usd(trade.entry*100));
     item('Sell price × 100',usd(trade.exit*100));
     item('Total fees',usd(result.rules.fee*2));
-    item('Paper profit or loss',usd(trade.pnl),trade.pnl);
-    if (practiceExit) {
+    item('Agent result',usd(trade.pnl),trade.pnl);
+    if (choice==='Skip') {
+      title = 'You stayed in cash';
+      copy = 'The agent exited on '+trade.reason.toLowerCase()+'. '+(trade.pnl<0?'You avoided a loss of ': 'You passed up a gain of ')+usd(Math.abs(trade.pnl))+'.';
+      item('Your result',usd(0));
+    } else if (practiceExit) {
       const difference = practiceExit.net-trade.pnl;
       item('Your exit · '+practiceExit.time,usd(practiceExit.net),practiceExit.net);
       item('Your result vs agent',usd(difference),difference);
       copy = 'You practiced selling at '+usd(practiceExit.bid)+'. The agent sold at '+usd(trade.exit)+'. Both results include fees.';
-    }
+    } else if (choice==='Take') item('Your result',usd(trade.pnl),trade.pnl);
   } else {
     title = moment===entryFrame?'Bought one '+direction:'Tracking the '+direction;
     copy = 'One contract costs 100 times the option price plus a fee. Watch the bid, the price available to sell. A stop can fill below plan.';
@@ -196,6 +261,7 @@ function showMoment(moment) {
       const net = Math.round(((bid-trade.entry)*100-2*result.rules.fee)*100)/100;
       item('If sold now',usd(net),net);
       sellNow.onclick = () => {
+        choice = 'Take';
         practiceExit = {net,bid,time:et(frame.at)+' ET'};
         jumpTo(Number(slider.max));
       };
@@ -204,7 +270,7 @@ function showMoment(moment) {
   $('reading').textContent = done?'EXIT FILLED':setup?'CHECKING THE SETUP':lessonTimer?'ANALYZING EACH MINUTE':'PAPER POSITION OPEN';
   $('lesson-title').textContent = title;
   $('lesson-copy').textContent = copy;
-  $('play-trade').textContent = lessonTimer?'Pause':done?'Watch again':setup?'Show entry →':reducedMotion.matches?'Show exit →':'▶  Play to exit';
+  $('play-trade').textContent = lessonTimer?'Pause':done?'Try again':setup?'Take paper trade →':reducedMotion.matches?'Show exit →':'▶  Play to exit';
   if (!lessonTimer) $('announcement').textContent = title+'. '+copy;
 }
 
@@ -213,12 +279,30 @@ function jumpTo(moment) {
   if (moment<Number($('seek').max)) practiceExit = null;
   showMoment(moment);
 }
+$('skip-trade').onclick = () => {
+  choice = 'Skip';
+  jumpTo(Number($('seek').max));
+};
+$('continue-trade').onclick = () => {
+  const current = Number($('examples').value);
+  for (let offset=1;offset<=result.trades.length;offset++) {
+    const index = (current+offset)%result.trades.length;
+    if (index!==current && !decisions.has(index)) {
+      chooseTrade(index);
+      $('play-trade').focus();
+      return;
+    }
+  }
+};
 $('play-trade').onclick = () => {
   const current = Number($('seek').value);
   const end = Number($('seek').max);
   if (lessonTimer) return jumpTo(current);
   if (current===end) return jumpTo(entryFrame-1);
-  if (current<entryFrame) return jumpTo(entryFrame);
+  if (current<entryFrame) {
+    choice = 'Take';
+    return jumpTo(entryFrame);
+  }
   if (reducedMotion.matches) return jumpTo(end);
   $('lesson').classList.add('playing');
   lessonTimer = setInterval(()=>{
