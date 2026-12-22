@@ -35,6 +35,7 @@ function renderRuns(data, initial, current, fixed, previousDay) {
   $('symbol-title').replaceChildren(document.createTextNode(data.symbol+' '),make('small','/ 1 min'));
   $('day').replaceChildren(...result.days.map(d=>opt(d.day,d.day)));
   $('day').value=result.days.some(d=>d.day===previousDay) ? previousDay : result.days.at(-1).day;
+  resetLesson();
   setDay(); journal();
 }
 function setDay() {
@@ -72,14 +73,14 @@ function inspect() {
   $('evidence').replaceChildren(...facts.flatMap(([k,v])=>[make('dt',k),make('dd',v)]));
   draw(end);
 }
-function draw(end) {
-  const el=$('chart'), width=el.clientWidth,height=el.clientHeight;
+function draw(end,el=$('chart'),indices=segment) {
+  const width=el.clientWidth,height=el.clientHeight;
   if (!width || !height) return;
   const dpr=window.devicePixelRatio||1; el.width=width*dpr; el.height=height*dpr;
   const g=el.getContext('2d');g.scale(dpr,dpr);
   const left=3,right=width-54,top=10,bottom=height-23;
   const windowSize=Math.max(24,Math.min(95,Math.floor((right-left)/6)));
-  const chosen=segment.slice(Math.max(0,end-windowSize+1),end+1);
+  const chosen=indices.slice(Math.max(0,end-windowSize+1),end+1);
   const bars=chosen.map(i=>tape.frames[i].bar),points=chosen.map(i=>result.points[i]);
   const values=points.flatMap((p,j)=>[bars[j].high,bars[j].low,...(p.vwap!=null?[p.vwap]:[])]);
   const spread=Math.max(0.05,Math.max(...values)-Math.min(...values)),min=Math.min(...values)-spread*0.12,max=Math.max(...values)+spread*0.12;
@@ -96,6 +97,150 @@ function draw(end) {
   g.fillStyle='#a3b4b5';const ticks=[0,Math.floor((bars.length-1)/2),bars.length-1];
   for(const j of new Set(ticks)){g.textAlign=j===0?'left':j===bars.length-1?'right':'center';g.fillText(et(bars[j].time),x(j),height-3);}
 }
+// The lesson follows the exact observations used by the sample simulation.
+let lessonTrade, lessonFrames, entryFrame, lessonTimer, practiceExit;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+function resetLesson() {
+  pauseLesson();
+  $('lesson').hidden = live || tape !== sample || !result.trades.length;
+  if ($('lesson').hidden) return;
+  $('examples').replaceChildren(...result.trades.map((trade,index) =>
+    opt('Trade '+(index+1)+' of '+result.trades.length+' · '+et(trade.entrySeenAt)+' ET',index)));
+  chooseTrade(0);
+}
+
+function chooseTrade(index) {
+  pauseLesson();
+  lessonTrade = result.trades[index];
+  practiceExit = null;
+  $('examples').value = String(index);
+  $('prior-example').disabled = index === 0;
+  $('next-example').disabled = index === result.trades.length-1;
+  const entry = tape.frames.findIndex(frame=>frame.at===lessonTrade.entrySeenAt);
+  const exit = tape.frames.findIndex(frame=>frame.at===lessonTrade.exitSeenAt);
+  const day = lessonTrade.entrySeenAt.slice(0,10);
+  const start = Math.max(tape.frames.findIndex(frame=>frame.at.startsWith(day)),entry-45);
+  lessonFrames = Array.from({length:exit-start+1},(_,i)=>start+i);
+  entryFrame = entry-start;
+  $('seek').min = entryFrame-1;
+  $('seek').max = exit-start;
+  showMoment(entryFrame-1);
+}
+
+function pauseLesson() {
+  clearInterval(lessonTimer);
+  lessonTimer = null;
+  $('lesson').classList.remove('playing');
+}
+
+function showMoment(moment) {
+  const slider = $('seek');
+  slider.value = moment;
+  const index = lessonFrames[moment];
+  const point = result.points[index];
+  const frame = tape.frames[index];
+  const trade = lessonTrade;
+  const setup = moment < entryFrame;
+  const done = moment === Number(slider.max);
+  const direction = trade.side>0 ? 'call' : 'put';
+  const phase = setup ? 'setup' : done ? 'exit' : 'entry';
+  for (const name of ['setup','entry','exit']) {
+    $(name+'-step').setAttribute('aria-pressed',String(name===phase));
+  }
+  $('back-minute').disabled = setup;
+  $('next-minute').disabled = done;
+  $('spot').textContent = usd(frame.bar.close);
+  $('stamp').textContent = frame.at.slice(5,10)+' · '+et(frame.at)+' ET';
+  $('momentum').textContent = 'RSI '+(point.rsi == null ? '—' : point.rsi.toFixed(1));
+  $('seek').setAttribute('aria-valuetext',et(frame.at)+' ET · '+point.label);
+  draw(moment,$('lesson-chart'),lessonFrames);
+  const bid = frame.quotes.find(q=>q.id===trade.id)?.bid;
+  const sellNow = $('try-exit');
+  sellNow.hidden = setup || done || !(bid>0);
+  const ticket = $('ticket');
+  ticket.replaceChildren();
+  function item(key,value,change) {
+    const price = make('b',value);
+    if (change !== undefined) tone(price,change);
+    ticket.append(make('span',key),price);
+  }
+  let title, copy;
+  if (setup) {
+    title = 'Watch for a '+direction;
+    copy = 'The agent expects SPY to move '+(trade.side>0?'up':'down')+'. A '+direction+' is the option it uses for that view. It waits one more candle to confirm.';
+    item('Setup',trade.strategy);
+    item('Average price · VWAP',point.vwap==null?'Unavailable':usd(point.vwap));
+    item('Paper position','Waiting');
+  } else if (done) {
+    title = trade.reason;
+    copy = 'The agent sold at the available bid. '+(trade.reason==='Stop loss'?'The bid reached or fell below the stop. ':trade.reason==='Take profit'?'The bid reached or passed the target. ':'')+'The result includes both fees.';
+    item('Buy price × 100',usd(trade.entry*100));
+    item('Sell price × 100',usd(trade.exit*100));
+    item('Total fees',usd(result.rules.fee*2));
+    item('Paper profit or loss',usd(trade.pnl),trade.pnl);
+    if (practiceExit) {
+      const difference = practiceExit.net-trade.pnl;
+      item('Your exit · '+practiceExit.time,usd(practiceExit.net),practiceExit.net);
+      item('Your result vs agent',usd(difference),difference);
+      copy = 'You practiced selling at '+usd(practiceExit.bid)+'. The agent sold at '+usd(trade.exit)+'. Both results include fees.';
+    }
+  } else {
+    title = moment===entryFrame?'Bought one '+direction:'Tracking the '+direction;
+    copy = 'One contract costs 100 times the option price plus a fee. Watch the bid, the price available to sell. A stop can fill below plan.';
+    item('Cost with entry fee',usd(trade.entry*100+result.rules.fee));
+    item('Option bid',bid>0?usd(bid):'Unavailable');
+    item('Stop / target',usd(trade.stopBid)+' / '+usd(trade.targetBid));
+    item('Planned loss',usd(trade.plannedLoss));
+    if (bid>0) {
+      const net = Math.round(((bid-trade.entry)*100-2*result.rules.fee)*100)/100;
+      item('If sold now',usd(net),net);
+      sellNow.onclick = () => {
+        practiceExit = {net,bid,time:et(frame.at)+' ET'};
+        jumpTo(Number(slider.max));
+      };
+    }
+  }
+  $('reading').textContent = done?'EXIT FILLED':setup?'CHECKING THE SETUP':lessonTimer?'ANALYZING EACH MINUTE':'PAPER POSITION OPEN';
+  $('lesson-title').textContent = title;
+  $('lesson-copy').textContent = copy;
+  $('play-trade').textContent = lessonTimer?'Pause':done?'Watch again':setup?'Show entry →':reducedMotion.matches?'Show exit →':'▶  Play to exit';
+  if (!lessonTimer) $('announcement').textContent = title+'. '+copy;
+}
+
+function jumpTo(moment) {
+  pauseLesson();
+  if (moment<Number($('seek').max)) practiceExit = null;
+  showMoment(moment);
+}
+$('play-trade').onclick = () => {
+  const current = Number($('seek').value);
+  const end = Number($('seek').max);
+  if (lessonTimer) return jumpTo(current);
+  if (current===end) return jumpTo(entryFrame-1);
+  if (current<entryFrame) return jumpTo(entryFrame);
+  if (reducedMotion.matches) return jumpTo(end);
+  $('lesson').classList.add('playing');
+  lessonTimer = setInterval(()=>{
+    const next = Number($('seek').value)+1;
+    if (next>=end) jumpTo(end);
+    else showMoment(next);
+  },Math.min(550,Math.max(110,9000/(end-current))));
+  showMoment(current);
+};
+$('examples').onchange = () => chooseTrade(Number($('examples').value));
+$('prior-example').onclick = () => chooseTrade(Number($('examples').value)-1);
+$('next-example').onclick = () => chooseTrade(Number($('examples').value)+1);
+$('setup-step').onclick = () => jumpTo(entryFrame-1);
+$('entry-step').onclick = () => jumpTo(entryFrame);
+$('exit-step').onclick = () => jumpTo(Number($('seek').max));
+$('seek').oninput = () => jumpTo(Number($('seek').value));
+$('back-minute').onclick = () => jumpTo(Number($('seek').value)-1);
+$('next-minute').onclick = () => jumpTo(Number($('seek').value)+1);
+new ResizeObserver(()=>{
+  if (!$('lesson').hidden) draw(Number($('seek').value),$('lesson-chart'),lessonFrames);
+}).observe($('lesson-chart'));
+
 function columns(labels){const row=make('tr','');row.append(...labels.map(s=>make('th',s)));$('columns').replaceChildren(row);}
 function cells(values){const tr=make('tr','');for(const value of values){const td=make('td','');td.append(value instanceof Node?value:document.createTextNode(String(value)));tr.append(td);}return tr;}
 function currentScore() {
@@ -416,6 +561,8 @@ $('archives').onchange=()=>{archiveId=$('archives').value;revision='';void liveD
 function switchMode(forward){
   stopReplay();
   setActivity(forward?'running':'idle', forward?'Checking the forward worker…':'Ready for a paper replay.');
+  pauseLesson();
+  $('lesson').hidden=true;
   live=forward;modeVersion++;revision='';say('');$('replay-mode').setAttribute('aria-pressed',String(!live));$('forward-mode').setAttribute('aria-pressed',String(live));
   $('replay-controls').hidden=live;$('live-controls').hidden=!live;
   if(live){$('results').hidden=true;void liveData(true);}else replay();
