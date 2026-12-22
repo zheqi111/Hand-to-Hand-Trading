@@ -7,8 +7,49 @@
     <nav aria-label="Main navigation"><a href="/">Research</a><a href="/billing?plan=full">Plans</a><a class="account-link" href="/billing#account">Account</a></nav>
   </div>
 </header>
-<main><datalist id="premium-targets"><option value="25"></option><option value="50"></option><option value="100"></option></datalist><div class="hero"><div><h1>Day Trade <span>Agent Lab</span></h1><p>Test trend entries, inspect paper fills, and see what the agent learns.</p></div>
+<main><datalist id="premium-targets"><option value="25"></option><option value="50"></option><option value="100"></option></datalist><div class="hero"><div><h1>Day Trade <span>Agent Lab</span></h1><p>Practice with simulated money. No orders are sent.</p></div>
 <div class="modes" aria-label="Lab mode"><button id="replay-mode" aria-pressed="true">Replay</button><button id="forward-mode" aria-pressed="false">Forward paper</button></div></div>
+<section id="lesson" aria-label="Guided paper trade" hidden>
+  <div class="lesson-top">
+    <div><strong class="eyebrow">GUIDED REPLAY · SIMULATED DATA</strong>
+    <h2>Follow a paper trade</h2></div>
+    <div class="selector">
+      <button id="prior-example" aria-label="Previous example">←</button>
+      <select id="examples" aria-label="Choose a paper trade"></select>
+      <button id="next-example" aria-label="Next example">→</button>
+    </div>
+  </div>
+  <div class="workbench">
+    <div class="monitor">
+      <div class="readout"><div><b>SPY</b> <strong id="spot"></strong></div><time id="stamp"></time></div>
+      <div class="keyline"><span>1 min candles</span><span class="average">VWAP</span><span id="momentum"></span></div>
+      <div class="plot"><canvas id="lesson-chart" role="img" aria-label="Simulated SPY candles and average price"></canvas><i aria-hidden="true"></i></div>
+      <div class="timeline">
+        <button id="back-minute" aria-label="Previous candle">−1m</button>
+        <input id="seek" type="range" aria-label="Trade timeline">
+        <button id="next-minute" aria-label="Next candle">+1m</button>
+      </div>
+    </div>
+    <div class="coach">
+      <div class="phases" role="group" aria-label="Jump to a trade stage">
+        <button id="setup-step">Setup</button><button id="entry-step">Entry</button><button id="exit-step">Exit</button>
+      </div>
+      <div class="instruction">
+        <div class="eyebrow"><span class="pulse"></span><span id="reading"></span></div>
+        <h3 id="lesson-title"></h3><p id="lesson-copy"></p>
+      </div>
+      <div id="ticket"></div>
+      <button class="primary" id="play-trade">Play trade</button>
+      <button id="try-exit" hidden>Practice selling now</button>
+      <span class="sr-only" id="announcement" role="status"></span>
+    </div>
+  </div>
+  <details class="explain"><summary>How do I read this chart?</summary>
+    <div><p><b>Candles</b> show one minute of SPY prices. Green means the price rose, pink means it fell. The thin lines mark the high and low.</p>
+    <p><b>VWAP</b> is the gold line. It averages prices since the open, giving more weight to minutes with more shares traded. <b>RSI</b> measures recent momentum on a scale from 0 to 100.</p>
+    <p><b>Option prices</b> are separate from SPY. The simulation pays the seller’s ask and exits at a buyer’s bid. The stop triggers an exit, and the bid can be lower than the stop.</p></div>
+  </details>
+</section>
 <div class="activity-panel" data-state="idle">
     <span class="activity-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     <div><strong>Day Trade agent</strong><p id="agent-activity" role="status" aria-live="polite">Ready.</p></div>
