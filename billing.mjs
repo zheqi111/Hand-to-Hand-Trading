@@ -40,16 +40,53 @@ function verifiedEvent(bytes, header, secret, now) {
   try { return JSON.parse(bytes); } catch { throw new RequestError(400, 'Invalid event.'); }
 }
 
-export function membershipBilling(root, config, {fetcher = fetch, now = Date.now} = {}) {
-  const dir = join(root,'billing'), customers = join(dir,'customers');
+export function membershipBilling(root, config, {fetcher = fetch, now = Date.now, catalogReady} = {}) {
+  const dir = join(root,config.production?'billing-live':'billing'), customers = join(dir,'customers');
   const ready = mkdir(customers,{recursive:true, mode:0o700});
   const lock = serialByKey(), stripe = stripeRequest(config.stripeKey,fetcher);
   const catalog = {
     full:{price:config.price,cents:2699},
     long_term:{price:config.longTermPrice,cents:799}
   };
-  const available = tier => Boolean(catalog[tier]?.price && config.stripeKey && config.signingSecret);
+  const live = /^(sk|rk)_live_/.test(config.stripeKey || '');
+  const available = tier => Boolean(catalog[tier]?.price && config.stripeKey && config.signingSecret &&
+    (!config.production || live && config.signingSecret.startsWith('whsec_')));
   const connected = available('full') || available('long_term');
+  const none = {long_term:false,full:false};
+  let nextCheck=0,validation;
+  async function validatedPlans() {
+    if (!config.production) return {full:available('full'),long_term:available('long_term')};
+    if (!connected || !config.portal) return none;
+    if (!validation || now()>=nextCheck) {
+      nextCheck=now()+60000;
+      validation=(async()=>{
+        const [portal,webhooks]=await Promise.all([
+          stripe('billing_portal/configurations/'+encodeURIComponent(config.portal)),
+          stripe('webhook_endpoints?limit=100')
+        ]);
+        const required=['checkout.session.completed','invoice.paid','invoice.payment_failed','customer.subscription.updated','customer.subscription.deleted'];
+        if (!webhooks.data?.some(h=>h.status==='enabled' && h.livemode && h.url===config.origin+'/api/billing/webhook' &&
+          (h.enabled_events?.includes('*') || required.every(name=>h.enabled_events?.includes(name))))) return none;
+        if (!portal.active || !portal.livemode || !portal.features?.subscription_cancel?.enabled ||
+            portal.features.subscription_cancel.mode!=='at_period_end' || portal.features.subscription_update?.enabled) return none;
+        const plans=await Promise.all(Object.entries(catalog).map(async ([tier,plan])=>{
+          if (!available(tier)) return [tier,false];
+          const price=await stripe('prices/'+encodeURIComponent(plan.price)).catch(()=>null);
+          return [tier,Boolean(price?.livemode && price.active && price.id===plan.price && isMonthlyPlan(price,plan.cents))];
+        }));
+        return Object.fromEntries(plans);
+      })().catch(()=>none);
+    }
+    return validation;
+  }
+  async function offers() {
+    const plans=await validatedPlans();
+    if (!config.production || !plans.full && !plans.long_term) return plans;
+    try {
+      const have=await catalogReady();
+      return {full:plans.full && have.full,long_term:plans.long_term && have.long_term};
+    } catch {return none;}
+  }
   const path = id => join(dir,id + '.json');
   const load = async id => { await ready; return await readRecord(path(id)) || {}; };
   const save = (id,state) => saveRecord(path(id),state);
@@ -92,9 +129,9 @@ export function membershipBilling(root, config, {fetcher = fetch, now = Date.now
 
   async function checkout(id, email, state, tier) {
     const plan=catalog[tier];
-    if (!available(tier)) throw new RequestError(503,'This plan is currently unavailable.');
+    if (!(await offers())[tier]) throw new RequestError(503,'This plan is currently unavailable.');
     const price = await stripe('prices/' + encodeURIComponent(plan.price));
-    if (!price.active || price.id!==plan.price || !isMonthlyPlan(price,plan.cents)) throw new RequestError(503,'The monthly plan is unavailable. Please contact support.');
+    if (config.production && !price.livemode || !price.active || price.id!==plan.price || !isMonthlyPlan(price,plan.cents)) throw new RequestError(503,'The monthly plan is unavailable. Please contact support.');
     if (!state.customer) {
       // Persist the attempt before Stripe is called so a retry uses the same customer key.
       state.customerKey ||= randomUUID();
@@ -137,6 +174,7 @@ export function membershipBilling(root, config, {fetcher = fetch, now = Date.now
     if (name.endsWith('/webhook')) {
       if (!connected) throw new RequestError(503,'Billing is unavailable.');
       const event = verifiedEvent(await rawBody(req,1024*1024),req.headers['stripe-signature'],config.signingSecret,now());
+      if (config.production && event.livemode!==true) throw new RequestError(400,'Expected a live event.');
       const customer = event.data?.object?.customer;
       if (events.has(event.type) && stripeId(customer)) {
         await ready;
@@ -158,7 +196,7 @@ export function membershipBilling(root, config, {fetcher = fetch, now = Date.now
           await reconcile(id,latest);
         return latest;
       });
-      json(200,{connected,available:{full:available('full'),long_term:available('long_term')},tier:state.tier ?? (user.subscription==='active'?'full':null),subscription:entitlements(state,user).subscription,status:state.status || 'none',
+      json(200,{connected,available:await offers(),tier:state.tier ?? (user.subscription==='active'?'full':null),subscription:entitlements(state,user).subscription,status:state.status || 'none',
         canManage:Boolean(state.customer),cancelAtEnd:Boolean(state.cancelAtEnd),endsAt:state.endsAt || null}); return true;
     }
     if (!connected) throw new RequestError(503,'Billing is unavailable.');
@@ -182,11 +220,12 @@ export function membershipBilling(root, config, {fetcher = fetch, now = Date.now
       const tier=state.periods.full*1000>now()?'full':state.periods.long_term*1000>now()?'long_term':null;
       return {subscription:tier?'active':'inactive',tier};
     }
+    if (config.production) return {subscription:'inactive',tier:null};
     const active=state.subscription===undefined ? user.subscription==='active' :
       state.subscription==='active' && state.paidThrough*1000>now();
     return {subscription:active?'active':'inactive',tier:active?'full':null};
   }
-  return {connected,route,async entitlements(user) {
+  return {connected,route,offers,async entitlements(user) {
     return entitlements(user.role==='customer'?await load(digest(user.email)):{},user);
   }};
 }

@@ -29,6 +29,10 @@ export async function loadBasketPreview() {
     const response=await fetch('/api/outlook/preview');
     if (!response.ok) throw new Error('Preview unavailable');
     const {preview}=await response.json();
+    if (!preview && document.getElementById('signal-desk')) {
+      status.textContent='No current reviewed basket is published. Check back after the next review.';
+      return;
+    }
     const {holdings,total}=preview ?? example;
     status.textContent=preview
       ? 'Published '+preview.asOf.slice(0,10)+' · '+preview.months+' month outlook'
