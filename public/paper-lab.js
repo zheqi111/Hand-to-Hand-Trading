@@ -154,7 +154,7 @@ function decision(trade,frame,point,setup,done) {
   const price=setup?q?.ask:trade.entry;
   const {stop,target,fee}=result.rules;
   const expected=setup?Math.ceil((Math.max(price*stop/100,price-q.bid)*100+2*fee)*100-1e-8)/100:trade.plannedLoss;
-  const fields=[[setup?'Current ask':'Entry',price],['Stop bid',price*(1-stop/100)],['Target bid',price*(1+target/100)],['Planned loss',expected]];
+  const fields=[[setup?'Current ask':'Entry',price],['Stop bid',price*(1-stop/100)],['Target bid',price*(1+target/100)],['Loss before slippage',expected]];
   $('decision-grid').replaceChildren(...fields.map(([name,value])=>{
     const box=make('div',name);box.append(make('strong',usd(value)));return box;
   }));
@@ -163,7 +163,7 @@ function decision(trade,frame,point,setup,done) {
   $('reason-copy').textContent='At setup, SPY was '+(side?'above':'below')+' its volume-weighted average. Momentum pointed '+(side?'up':'down')+
     ' with RSI at '+signal.rsi.toFixed(1)+'. The recent dark-pool level supported the same direction. The agent used the '+(signal.gex<0?'negative':signal.gex>0?'positive':'flat')+
     ' GEX threshold for this '+trade.strategy.toLowerCase()+'. '+(setup?'Prices shown use the current ask. The next quote must confirm and can change the plan.':'The fill used the next eligible ask.')+
-    ' A stop is a trigger. The sale can happen at a lower bid.';
+    ' Planned loss includes both fees. A stop is a trigger. The sale can happen at a lower bid.';
   $('decision-grid').hidden=done;
   $('trade-facts').textContent=trade.id+' · '+(q?'Bid '+usd(q.bid)+' / ask '+usd(q.ask)+' · '+percent((q.ask-q.bid)/q.ask)+' spread':'Quote unavailable');
   paintPremium();

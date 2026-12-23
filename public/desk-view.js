@@ -155,7 +155,7 @@ export function createDesk(request) {
       (d.key?' · '+d.priorCount+' prior outcomes for this setup. Entry threshold '+pct(d.threshold)+'.':''));
     spark(row.trail);
     $('levels').replaceChildren(...(r.cost?[
-      cell(d.entry?'Entry':'Ask',usd(r.ask)),cell('Stop bid',usd(r.stop)),cell('Target bid',usd(r.target)),cell('Planned loss · 1',usd(r.loss))
+      cell(d.entry?'Entry':'Ask',usd(r.ask)),cell('Stop bid',usd(r.stop)),cell('Target bid',usd(r.target)),cell('Loss with slippage · 1',usd(r.loss))
     ]:[cell('Trend efficiency',pct(p.trendEfficiency)),cell('Range / price',pct(d.range)),cell('Dark pool',usd(p.pool)),cell('Options',quote?'Check inputs':'Unavailable')]));
     put('market-facts',symbol+' · '+row.state+' · '+(d.volumeRatio==null?'Volume warming up':d.volumeRatio.toFixed(2)+'× recent volume')+
       ' · '+pct(p.trendEfficiency)+' trend efficiency · '+pct(d.range)+' average minute range. '+(p.stockPattern??'No price pattern')+
@@ -166,7 +166,7 @@ export function createDesk(request) {
     put('plan-text',!r.cost?'No fresh option quote for this direction. Sizing unavailable.':
       (d.entry?'One paper contract open.':r.quantity+(r.quantity===1?' contract fits':' contracts fit')+' by cost and risk. ')+
       ' Per contract including fees, the cost is '+usd(r.cost)+', planned loss is '+usd(r.loss)+' and the target scenario is '+usd(r.gain)+
-      '. Current spread '+pct(r.spread)+'. Fee '+usd(rules.fee)+' per side.'+
+      '. Current spread '+pct(r.spread)+'. Fee '+usd(rules.fee)+' per side. Added slippage of '+inputs().slip+'¢ per share models up to '+usd(inputs().slip)+' extra loss per contract.'+
       (r.quantity?' At that size, planned loss is '+usd(r.loss*r.quantity)+'.':''));
   }
   function paint() {
@@ -186,7 +186,8 @@ export function createDesk(request) {
     put('breadth',count>1?above+' of '+count+' above VWAP':live?'Updates each minute':'Single symbol');
     put('focus-status',symbol+' · '+status);
     put('focus-regime',row.state??'No current bar');
-    put('focus-risk',risk?.invalid?'Check inputs':p?.desk.entry?'1 open':risk?.cost?risk.quantity+(risk.quantity===1?' contract':' contracts')+' · '+usd(risk.loss)+' each':'Awaiting quote');
+    put('risk-heading',!risk?.cost?'Risk planner':'Risk planner · '+inputs().slip+'¢ slippage');
+    put('focus-risk',risk?.invalid?'Check inputs':p?.desk.entry?'1 open':risk?.cost?risk.quantity+(risk.quantity===1?' contract':' contracts')+' · '+usd(risk.loss)+' risk each':'Awaiting quote');
     put('focus-review',archive?archive.tape.symbol+' · Daily report':'No archive');
     if (!panel) return;
     if (panel==='watch') {

@@ -23,7 +23,7 @@
   <div class="desk-tabs">
     <button data-panel="watch" aria-controls="watch" aria-expanded="false">Market scanner<b id="focus-status"></b></button>
     <button data-panel="market" aria-controls="market" aria-expanded="false">Market conditions<b id="focus-regime"></b></button>
-    <button data-panel="sizing" aria-controls="sizing" aria-expanded="false">Risk planner<b id="focus-risk"></b></button>
+    <button data-panel="sizing" aria-controls="sizing" aria-expanded="false"><span id="risk-heading">Risk planner</span><b id="focus-risk"></b></button>
     <button data-panel="learning" aria-controls="learning" aria-expanded="false">Agent review<b id="focus-review"></b></button>
   </div>
   <div class="desk-body" hidden>
@@ -143,7 +143,7 @@
 <div class="activity-panel" data-state="idle">
     <span class="activity-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
     <div><strong>Day Trade agent</strong><p id="agent-activity" role="status" aria-live="polite">Ready.</p>
-      <div id="replay-stages" hidden><span>Indicators &amp; fills</span><span>Fixed strategy</span><span>Session playback</span><progress id="replay-progress" aria-label="Replay analysis progress" max="3" value="0"></progress></div></div>
+      <div id="replay-stages" hidden><span>Indicators &amp; fills</span><span>Fixed strategy</span><span>Session chart</span><progress id="replay-progress" aria-label="Replay analysis progress" max="3" value="0"></progress></div></div>
   </div>
 <div class="lab-section" id="lab-section"><h2>Test your own rules</h2><span id="mode-help">Change the settings, then run the replay.</span></div>
 <section class="controls" aria-label="Replay settings" id="replay-controls">

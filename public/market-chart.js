@@ -113,9 +113,9 @@ export function chart(canvas) {
     }
     const duration=interval===60?'1h':interval+'m';
     out.textContent=stamp(r.time)+' ET · O '+r.open.toFixed(2)+'  H '+r.high.toFixed(2)+'  L '+r.low.toFixed(2)+'  C '+r.close.toFixed(2)+
-      ' · Vol '+compact(r.volume)+(r.count<interval?' · '+r.count+' of '+interval+' bars':'')+(heat?' · GEX '+(p.gex==null?'unavailable':compact(p.gex)):'')+
+      ' · Vol '+compact(r.volume)+(r.count<interval?' · '+r.count+' of '+interval+' minutes':'')+(heat?' · GEX '+(p.gex==null?'unavailable':compact(p.gex)):'')+
       (r.markers.length?' · '+r.markers.join(' / '):'');
-    details.textContent=duration+' · '+visible.length+' candles'+(offset?' · '+offset+' bars back':'')+
+    details.textContent=duration+' · '+visible.length+(visible.length===1?' candle':' candles')+(offset?' · '+offset+(offset===1?' bar back':' bars back'):'')+
       (levels?' · Visible support '+lower.toFixed(2)+' / resistance '+upper.toFixed(2):'')+
       (heat?' · Net GEX by time · cyan positive, lilac negative, gray missing or flat':'');
     canvas.setAttribute('aria-label',details.textContent+'. '+out.textContent);
