@@ -26,7 +26,7 @@ files['/opening-tape.js']='opening-tape.js';
 files['/agent-activity.js']='agent-activity.js';
 for (const asset of ['opening-study.js','member-research.js']) files['/'+asset]=asset;
 files['/agent-lab']='paper-lab.html';
-for (const asset of ['paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
+for (const asset of ['agent-desk.js','desk-view.js','paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
 const horizons = [
   {path:'/research/day-trading', label:'Day trading', file:'paper-lab.html'},
   {path:'/research/short-term', label:'Short-term', file:'paper-lab.html'},

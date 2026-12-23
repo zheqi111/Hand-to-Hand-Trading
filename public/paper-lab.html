@@ -9,6 +9,55 @@
 </header>
 <main><datalist id="premium-targets"><option value="25"></option><option value="50"></option><option value="100"></option></datalist><div class="hero"><div><h1>Day Trade <span>Agent Lab</span></h1><p>Practice with simulated money. No orders are sent.</p></div>
 <div class="modes" aria-label="Lab mode"><button id="replay-mode" aria-pressed="true">Replay</button><button id="forward-mode" aria-pressed="false">Forward paper</button></div></div>
+<section id="desk" aria-label="Paper command center" hidden>
+  <div class="desk-line"><span class="eyebrow" id="desk-source"></span><span id="breadth"></span></div>
+  <div class="desk-tabs">
+    <button data-panel="watch" aria-controls="watch" aria-expanded="false">Market scanner<b id="focus-status"></b></button>
+    <button data-panel="market" aria-controls="market" aria-expanded="false">Market conditions<b id="focus-regime"></b></button>
+    <button data-panel="sizing" aria-controls="sizing" aria-expanded="false">Risk planner<b id="focus-risk"></b></button>
+    <button data-panel="learning" aria-controls="learning" aria-expanded="false">Agent review<b id="focus-review"></b></button>
+  </div>
+  <div class="desk-body" hidden>
+    <div id="watch" hidden>
+      <div id="watchlist" aria-label="Ranked paper watchlist"></div>
+      <p id="watch-note"></p>
+    </div>
+    <div id="market" hidden>
+      <h2>What’s driving the signal?</h2>
+      <p id="market-facts"></p>
+      <div class="desk-controls">
+        <label>Economic release · Eastern time<input id="event-at" type="datetime-local"></label>
+        <button id="event-save">Test pause</button><button id="event-clear">Clear event</button>
+      </div>
+      <p id="event-message" role="status"></p>
+    </div>
+    <div id="sizing" hidden>
+      <h2>How much fits my paper budget?</h2>
+      <div class="desk-controls">
+        <label>Starting balance, $<input type="number" id="size-balance" min="1" step="0.01"></label>
+        <label>Daily loss limit, $<input type="number" id="size-limit" min="0.01" step="0.01"></label>
+        <label>Per trade, %<input type="number" id="size-tolerance" min="0.01" max="100" step="0.1" value="1"></label>
+        <label>Extra slippage, ¢<input type="number" id="size-slip" min="0" max="1000" step="1" value="2"></label>
+      </div>
+      <progress id="budget-meter" aria-label="Daily loss budget remaining" max="100"></progress>
+      <p id="budget-text"></p><p id="plan-text"></p>
+      <small>What-if sizing uses this symbol’s paper account. It leaves the one-contract engine unchanged. Stops can fill below the trigger. The entire premium is at risk.</small>
+    </div>
+    <div class="desk-signal">
+      <div><h2 id="focus-title"></h2><p id="focus-why"></p></div>
+      <canvas id="mini-trend" role="img" aria-label="Recent minute closes"></canvas>
+    </div>
+    <div id="levels"></div>
+    <div id="learning" hidden>
+      <div class="desk-line"><h2>Daily paper review</h2><select id="review-day" aria-label="Review a session"></select></div>
+      <p id="review-note"></p><div id="trial-scores"></div>
+      <p id="review-trend"></p>
+      <div id="condition-scores"></div>
+      <small>Trend + volume tests entries with aligned price, VWAP and RSI, at least 90% of recent volume and no event pause. The other trial changes only the stop. Both use recorded quotes and exclude open trades. Neither changes the worker.</small>
+    </div>
+    <button id="desk-close">Close details ↑</button>
+  </div>
+</section>
 <section id="lesson" aria-label="Guided paper trade" hidden>
   <div class="lesson-top">
     <div><strong class="eyebrow">GUIDED REPLAY · SIMULATED DATA</strong>
