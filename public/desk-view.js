@@ -27,10 +27,14 @@ function spark(values) {
   canvas.setAttribute('aria-label',values.length+' minute closes from '+usd(values[0])+' to '+usd(values.at(-1)));
 }
 
+import {insights} from './insights-view.js';
 import {ticker,sessionTime} from './terminal.js';
 export function createDesk(request) {
   const strip=ticker($('prices'));
   const body=$('desk').querySelector('.desk-body'), tabs=[...document.querySelectorAll('[data-panel]')];
+  const params=new URLSearchParams(location.search);
+  const requested=universe.includes(params.get('symbol')) ? params.get('symbol') : null;
+  const views=insights(symbol=>{focus=symbol;paint();});
   let live=false,panel='',focus='SPY',source='',replay=[],rows=[],archive,index=0,experiments;
   let event='',version=0,refreshing=false,lastMinute=-1,settings='',sampleRuns;
   const inputs=()=>({balance:$('size-balance').valueAsNumber,dailyLoss:$('size-limit').valueAsNumber,
@@ -42,20 +46,21 @@ export function createDesk(request) {
     $('size-balance').value=rules.balance;$('size-limit').value=rules.dailyLoss;
   }
   function reset(forward) {
-    strip([]);version++;live=forward;archive=null;experiments=null;rows=[];replay=[];event='';settings='';
+    views.reset();strip([]);version++;live=forward;archive=null;experiments=null;rows=[];replay=[];event='';settings='';
     lastMinute=-1;refreshing=false;$('desk').hidden=true;$('event-at').value='';
     $('event-save').textContent=live?'Save worker pause':'Test pause';
     $('event-save').disabled=$('event-clear').disabled=false;
     open('');
   }
-  function load(tape,run,seed,sample) {
-    archive={tape,run,seed};experiments=null;
+  function load(tape,run,seed,sample,fixed) {
+    if (!live) views.reset();
+    archive={tape,run,seed,sample,fixed};experiments=null;
     const prev=$('review-day').value;
     $('review-day').replaceChildren(new Option(live?'Selected archive':'Through this minute',''),
       ...run.days.map(d=>new Option('Full record · '+d.day,d.day)));
     $('review-day').value=run.days.some(d=>d.day===prev)?prev:'';
     if (live) {paint();return;}
-    focus=tape.symbol;defaults(run.rules);replay=[archive];
+    focus=sample && params.get('brief')==='practice' && requested ? requested : tape.symbol;defaults(run.rules);replay=[archive];
     source=sample?'Simulated replay':'Imported replay · '+tape.symbol;
     if (sample) {
       const key=JSON.stringify(run.rules);
@@ -83,7 +88,7 @@ export function createDesk(request) {
     if (minute===lastMinute) return;
     refreshing=true;
     const stamp=version;
-    if (!rows.length) focus=config.symbol;
+    if (!rows.length) focus=requested||config.symbol;
     try {
       const scan=await request('/api/paper/scanner');
       if (version!==stamp) return;
@@ -189,6 +194,7 @@ export function createDesk(request) {
     put('risk-heading',!risk?.cost?'Risk planner':'Risk planner · '+inputs().slip+'¢ slippage');
     put('focus-risk',risk?.invalid?'Check inputs':p?.desk.entry?'1 open':risk?.cost?risk.quantity+(risk.quantity===1?' contract':' contracts')+' · '+usd(risk.loss)+' risk each':'Awaiting quote');
     put('focus-review',archive?archive.tape.symbol+' · Daily report':'No archive');
+    views.update({list,row,archive,index,live,sample:archive?.sample,source:$('desk-source').textContent});
     if (!panel) return;
     if (panel==='watch') {
       const buttons=list.map((item,i)=>{
@@ -225,5 +231,5 @@ export function createDesk(request) {
   $('desk-close').onclick=()=>{const btn=tabs.find(t=>t.dataset.panel===panel);open('');btn.focus();};
   // Expire the display even if the connection stalls between polls.
   setInterval(()=>{if(live && !document.hidden && rows.some(row=>row.p && Date.now()-Date.parse(row.p.time)>=120000)) paint();},5000);
-  return {reset,at,load,refresh};
+  return {reset,at,load,refresh,showMap:views.map};
 }

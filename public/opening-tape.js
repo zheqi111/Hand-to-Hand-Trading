@@ -10,11 +10,12 @@ export function showOpeningTape() {
   const canvas = document.getElementById('tape-chart');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const bars = samples[0].frames.slice(0, 90).map(frame => frame.bar);
+  const session=samples.map(t=>t.frames.filter(f=>f.bar.time.startsWith(t.frames.at(-1).bar.time.slice(0,10))));
+  const bars=session[0].slice(0,90).map(frame=>frame.bar);
   const quote = document.getElementById('tape-close');
   const delta = document.getElementById('tape-delta');
   const ranges = document.querySelectorAll('[data-minutes]');
-  let minutes = 30;
+  let minutes = 15;
 
   const slider = document.getElementById('minute-index');
   const inspector = document.querySelector('.minute-inspector');
@@ -43,8 +44,8 @@ export function showOpeningTape() {
     const selected = Number(slider.value) - 1;
     const bar = series[selected];
     const i=inspector.open ? selected : minutes-1;
-    strip(samples.map(t=>({symbol:t.symbol,close:t.frames[i].bar.close,base:t.frames[0].bar.open})),
-      'Simulated · from open',sessionTime(samples[0].frames[i].at));
+    strip(session.map((frames,j)=>({symbol:samples[j].symbol,close:frames[i].bar.close,base:frames[0].bar.open})),
+      'Simulated · from open',sessionTime(session[0][i].at));
     document.getElementById('minute-reading').textContent = clock.format(new Date(bar.time)) + ' ET · Open ' + dollars.format(bar.open) + ' · Close ' + dollars.format(bar.close) + ' · Volume ' + bar.volume.toLocaleString('en-US');
     document.getElementById('minute-back').disabled = selected === 0;
     document.getElementById('minute-next').disabled = selected === minutes - 1;
@@ -120,4 +121,5 @@ export function showOpeningTape() {
   }));
   new ResizeObserver(draw).observe(canvas);
   draw();
+  return samples;
 }

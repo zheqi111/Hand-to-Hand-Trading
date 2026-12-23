@@ -1,6 +1,7 @@
 import {memberAlerts} from './member-alerts.mjs';
 import {workspaceAccess} from './access.mjs';
 import {outlookRoutes} from './news-outlook.mjs';
+import {calendarFeed} from './release-calendar.mjs';
 import {paperRunner} from './paper-runner.mjs';
 import http from 'node:http';
 import {launchConfig} from './launch-config.mjs';
@@ -26,7 +27,7 @@ files['/opening-tape.js']='opening-tape.js';
 files['/agent-activity.js']='agent-activity.js';
 for (const asset of ['opening-study.js','member-research.js']) files['/'+asset]=asset;
 files['/agent-lab']='paper-lab.html';
-for (const asset of ['terminal.css','terminal.js','market-chart.js','agent-desk.js','desk-view.js','paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
+for (const asset of ['insights.css','trade-insights.js','insights-view.js','briefing.js','terminal.css','terminal.js','market-chart.js','agent-desk.js','desk-view.js','paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
 const horizons = [
   {path:'/research/day-trading', label:'Day trading', file:'paper-lab.html'},
   {path:'/research/short-term', label:'Short-term', file:'paper-lab.html'},
@@ -40,6 +41,7 @@ function renderHorizonNav(path) {
   const links = horizons.map(h=>'<a href="'+h.path+'"'+(h.path===path?' aria-current="page"':'')+'>'+h.label+'</a>');
   return '<nav class="horizon-nav" aria-label="Trading horizon"><strong>Trading horizon</strong>'+links.join('')+'</nav>';
 }
+const calendar=calendarFeed();
 export function createServer(dataDir, {outlookOptions,config=launchConfig(),accountOptions}={}){
  dataDir ??= config.dataDir ? pathToFileURL(resolve(config.dataDir)+sep) : new URL('./data/gex/',import.meta.url);
  async function history(){
@@ -66,6 +68,7 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
   if(config.secure)res.setHeader('Strict-Transport-Security','max-age=31536000');
   try{
    const url=new URL(req.url,config.origin);
+   if(url.pathname==='/api/economic-calendar' && req.method==='GET')return json(200,await calendar());
    if(url.pathname==='/api/customer/alerts') return await alerts.route(req,url,await access.current(req),json);
    if(url.pathname==='/api/customer/forward-record'){
     const u=await access.current(req);

@@ -3,7 +3,7 @@
 <title>Hand to Hand Trading | Choose your strategy</title>
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/workspace.css"><link rel="stylesheet" href="/outlook.css"><link rel="stylesheet" href="/experience.css">
 <link rel="stylesheet" href="/research-desk.css">
-<link rel="stylesheet" href="/terminal.css"></head><body class="customer research-home">
+<link rel="stylesheet" href="/terminal.css"><link rel="stylesheet" href="/insights.css"></head><body class="customer research-home">
 <a class="skip-desk" href="#main-content">Skip to content</a><header class="site-mast">
   <div class="mast-inner">
     <a class="wordmark" href="/" aria-label="Hand to Hand home"><i class="hand-mark" aria-hidden="true"></i>Hand to Hand<span>Trading</span></a>
@@ -12,6 +12,18 @@
 </header>
 <div class="price-strip" id="prices" aria-label="Market prices" hidden></div>
 <main id="main-content" tabindex="-1" class="home-main">
+<section id="briefing" class="insight-card" aria-labelledby="hello">
+  <div class="insight-head"><h2 id="hello">Daily briefing</h2><div><span class="insight-source" id="brief-label">Simulated session</span> <button id="brief-feed" hidden>Check forward</button></div></div>
+  <div class="brief-grid">
+    <div><small>Watchlist sentiment</small><strong id="brief-bias">Reading prices…</strong><span id="brief-breadth"></span></div>
+    <div><small>My focus</small><select aria-label="Briefing symbol" id="brief-focus"><option>SPY</option><option>QQQ</option><option>NVDA</option><option>TSLA</option><option>AMD</option><option>AAPL</option></select><span id="brief-status"></span></div>
+    <div><small>Previous paper session</small><strong id="brief-prior">Checking…</strong></div>
+    <a id="begin-analysis" href="/agent-lab?brief=practice">Start today’s analysis →</a>
+  </div>
+  <div class="brief-bottom"><div><small>Top setups</small><div id="brief-picks"></div></div>
+  <details><summary id="release-summary">Checking economic releases…</summary><ol id="release-events"></ol>
+  <p>Current schedule, separate from the replay. Releases do not automatically pause the worker.</p><a href="https://www.bls.gov/schedule/news_release/" target="_blank" rel="noopener">Official BLS calendar ↗</a></details></div>
+</section>
 <section class="desk-hero" aria-labelledby="choose-title">
   <div class="desk-lead">
     <h1 id="choose-title">We tell you <em>what to trade.</em></h1>
@@ -22,9 +34,9 @@
     <figcaption><div><span class="tape-source">Simulated session</span><h2 id="tape-title">SPY <span>Opening tape</span></h2></div><span class="tape-unit">1 min · USD · ET</span></figcaption>
     <div class="tape-quote"><output id="tape-close" aria-label="Simulated closing price"></output><span id="tape-delta"></span></div>
     <canvas id="tape-chart" role="img" aria-label="Simulated SPY price and volume chart">Illustrative SPY minute bars from the Agent Lab replay.</canvas>
-    <div class="tape-controls"><div class="tape-legend"><span>Price</span><span><abbr title="Volume-weighted average price">VWAP</abbr></span><span>Volume</span></div><div role="group" aria-label="Replay duration"><button type="button" data-minutes="30" aria-pressed="true">30 min</button><button type="button" data-minutes="90" aria-pressed="false">90 min</button></div></div>
+    <div class="tape-controls"><div class="tape-legend"><span>Price</span><span><abbr title="Volume-weighted average price">VWAP</abbr></span><span>Volume</span></div><div role="group" aria-label="Replay duration"><button type="button" data-minutes="15" aria-pressed="true">15 min</button><button type="button" data-minutes="30" aria-pressed="false">30 min</button><button type="button" data-minutes="90" aria-pressed="false">90 min</button></div></div>
     <div class="session-extremes"><span>Session low <b id="session-low"></b></span><span>Session high <b id="session-high"></b></span><label><input type="checkbox" id="show-average" checked> Show VWAP</label></div>
-    <details class="minute-inspector"><summary>Inspect a minute</summary><label for="minute-index">Replay minute</label><input id="minute-index" type="range" min="1" max="30" value="30"><div class="minute-actions"><button type="button" id="minute-back">Previous minute</button><button type="button" id="minute-next">Next minute</button></div><output for="minute-index" id="minute-reading"></output></details>
+    <details class="minute-inspector"><summary>Inspect a minute</summary><label for="minute-index">Replay minute</label><input id="minute-index" type="range" min="1" max="15" value="15"><div class="minute-actions"><button type="button" id="minute-back">Previous minute</button><button type="button" id="minute-next">Next minute</button></div><output for="minute-index" id="minute-reading"></output></details>
   </figure>
 </section>
 <section class="desk-strategies" aria-labelledby="strategies-title">
