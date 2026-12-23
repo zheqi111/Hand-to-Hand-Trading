@@ -12,7 +12,7 @@ const fixtures = await read('demo/fixtures.js');
 const safeJSON = value => JSON.stringify(value).replaceAll('<','\\u003c');
 
 for (const [name, file] of Object.entries(pageFiles)) {
-  let html = await read('public/' + file);
+  let html = (await read('public/' + file)).replace('<script type="module" src="/terminal.js"></script>', '');
   for (const [tag, path] of [...html.matchAll(/<link rel="stylesheet" href="\/([^"]+)">/g)]) {
     const css = (await read('public/' + path)).replace(/@import url\([^\n]+\);/g, '');
     html = html.replace(tag, () => '<style>' + css + '</style>');

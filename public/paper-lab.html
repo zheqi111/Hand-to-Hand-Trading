@@ -1,14 +1,23 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101518"><title>Agent lab | Hand to Hand Trading</title><link rel="stylesheet" href="/paper-lab.css"><link rel="stylesheet" href="/outlook.css"><link rel="stylesheet" href="/experience.css"></head>
-<body class="agent-page"><header class="site-mast">
+<meta name="theme-color" content="#101518"><title>Agent lab | Hand to Hand Trading</title><link rel="stylesheet" href="/paper-lab.css"><link rel="stylesheet" href="/outlook.css"><link rel="stylesheet" href="/experience.css"><link rel="stylesheet" href="/terminal.css"></head>
+<body class="agent-page lab-terminal"><header class="site-mast">
   <div class="mast-inner">
     <a class="wordmark" href="/" aria-label="Hand to Hand home"><i class="hand-mark" aria-hidden="true"></i>Hand to Hand<span>Trading</span></a>
     <nav aria-label="Main navigation"><a href="/">Research</a><a href="/billing?plan=full">Plans</a><a class="account-link" href="/billing#account">Account</a></nav>
   </div>
 </header>
+<div class="price-strip" id="prices" aria-label="Market prices" hidden></div>
 <main><datalist id="premium-targets"><option value="25"></option><option value="50"></option><option value="100"></option></datalist><div class="hero"><div><h1>Day Trade <span>Agent Lab</span></h1><p>Practice with simulated money. No orders are sent.</p></div>
-<div class="modes" aria-label="Lab mode"><button id="replay-mode" aria-pressed="true">Replay</button><button id="forward-mode" aria-pressed="false">Forward paper</button></div></div>
+<div class="lab-switches"><div class="modes" aria-label="Experience"><button id="beginner" aria-pressed="true">Beginner</button><button id="pro" aria-pressed="false">Pro</button></div>
+<div class="modes" aria-label="Lab mode"><button id="replay-mode" aria-pressed="true">Replay</button><button id="forward-mode" aria-pressed="false">Forward paper</button></div></div></div>
+<div class="scan-strip" id="scan-strip" hidden>
+  <span class="radar" aria-hidden="true"><i></i></span>
+  <div class="scan-title"><strong id="scan-name">Checking data</strong><span id="scan-caption"></span></div>
+  <div id="scan-checks" aria-label="Indicator availability"></div>
+  <button id="scan-details" aria-expanded="false" aria-controls="scan-log">Activity ↓</button>
+  <ol id="scan-log" hidden></ol>
+</div>
 <section id="desk" aria-label="Paper command center" hidden>
   <div class="desk-line"><span class="eyebrow" id="desk-source"></span><span id="breadth"></span></div>
   <div class="desk-tabs">
@@ -71,12 +80,24 @@
   <div class="workbench">
     <div class="monitor">
       <div class="readout"><div><b>SPY</b> <strong id="spot"></strong></div><time id="stamp"></time></div>
-      <div class="keyline"><span>1 min candles</span><span class="average">VWAP</span><span id="momentum"></span></div>
-      <div class="plot"><canvas id="lesson-chart" role="img" aria-label="Simulated SPY candles and average price"></canvas><i aria-hidden="true"></i></div>
+      <div class="keyline"><span>SPY candles</span><span class="average">VWAP</span><span id="momentum"></span></div>
+      <div class="chart-wrap">
+  <div class="plot-tools" role="group" aria-label="Chart controls">
+    <div><button data-minutes-per-bar="1">1m</button><button data-minutes-per-bar="5">5m</button><button data-minutes-per-bar="15">15m</button><button data-minutes-per-bar="60">1h</button></div>
+    <div><button data-step="older" aria-label="Older candles">‹</button><button data-step="out" aria-label="Zoom out">−</button><button data-step="in" aria-label="Zoom in">+</button><button data-step="newer" aria-label="Newer candles">›</button><button data-step="reset">Reset</button></div>
+    <div><button data-layer="levels">Levels</button><button data-layer="heat">GEX</button><button data-step="full">Full screen</button></div>
+  </div>
+  <div class="plot"><canvas tabindex="0" id="lesson-chart" role="img" aria-label="Simulated SPY candles and average price"></canvas><i aria-hidden="true"></i></div>
+  <div class="plot-readout"></div><div class="plot-caption"></div>
+</div>
       <div class="timeline">
         <button id="back-minute" aria-label="Previous candle">−1m</button>
         <input id="seek" type="range" aria-label="Trade timeline">
         <button id="next-minute" aria-label="Next candle">+1m</button>
+      </div>
+      <div class="option-plot" id="option-plot">
+        <div><strong id="bid-name">Option bid</strong><span>Green gain · Red loss · After fees</span></div>
+        <canvas id="premium-chart" role="img" aria-label="Option bid by minute"></canvas>
       </div>
       <div id="checks" aria-label="Market readings"></div>
     </div>
@@ -88,7 +109,10 @@
         <div class="eyebrow"><span class="pulse"></span><span id="reading"></span></div>
         <h3 id="lesson-title"></h3><p id="lesson-copy"></p>
       </div>
+      <div id="decision-grid"></div>
+      <div class="pro-facts" id="trade-facts"></div>
       <div id="ticket"></div>
+      <details class="reason" id="explain-trade"><summary>Why this trade?</summary><p id="reason-copy"></p></details>
       <div id="bid-track" hidden>
         <div><span>Stop</span><span>Option bid</span><span>Target</span></div>
         <div class="bid-line"><i id="bid-marker"></i></div>
@@ -111,15 +135,17 @@
     </details>
   </section>
   <details class="explain"><summary>How do I read this chart?</summary>
-    <div><p><b>Candles</b> show one minute of SPY prices. Green means the price rose, pink means it fell. The thin lines mark the high and low. Trend efficiency measures how directly price traveled. The agent looks for at least 32%. Green readings support the original direction.</p>
+    <div><p><b>Candles</b> group SPY prices by the selected interval. Drag to pan, use + or − to zoom and Reset to return. ▲ marks entries and ▼ marks exits. Levels show the visible high and low. GEX shows net exposure over time. Green means the price rose, pink means it fell. The thin lines mark the high and low. Trend efficiency measures how directly price traveled. The agent looks for at least 32%. Green readings support the original direction.</p>
     <p><b>VWAP</b> is the gold line. It averages prices since the open, giving more weight to minutes with more shares traded. <b>RSI</b> measures recent momentum on a scale from 0 to 100. The agent reads 53 or higher as upward momentum and 47 or lower as downward momentum.</p>
     <p><b>Option prices</b> are separate from SPY. The simulation pays the seller’s ask and exits at a buyer’s bid. The stop triggers an exit, and the bid can be lower than the stop.</p></div>
   </details>
 </section>
 <div class="activity-panel" data-state="idle">
     <span class="activity-glyph" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-    <div><strong>Day Trade agent</strong><p id="agent-activity" role="status" aria-live="polite">Ready.</p></div>
+    <div><strong>Day Trade agent</strong><p id="agent-activity" role="status" aria-live="polite">Ready.</p>
+      <div id="replay-stages" hidden><span>Indicators &amp; fills</span><span>Fixed strategy</span><span>Session playback</span><progress id="replay-progress" aria-label="Replay analysis progress" max="3" value="0"></progress></div></div>
   </div>
+<div class="lab-section" id="lab-section"><h2>Test your own rules</h2><span id="mode-help">Change the settings, then run the replay.</span></div>
 <section class="controls" aria-label="Replay settings" id="replay-controls">
 <label>Market data<select id="dataset"><option value="sample">SPY · Synthetic sample</option><option value="file">Import recorded JSON…</option></select></label><input id="file" type="file" accept="application/json,.json" hidden>
 <label>Premium stop<select id="stop"><option value="15">−15%</option><option value="20">−20%</option></select></label>
@@ -143,7 +169,15 @@
 <p id="account-status" class="message" role="status"></p>
 <div class="analysis"><section class="card chart-card"><div class="section-head"><div><h2 id="symbol-title">SPY <small>/ 1 min</small></h2><p><span class="line-key"></span>VWAP <span class="entry-key">◆</span> Entry <span class="exit-key">●</span> Exit</p></div><label class="day-label">Session<select id="day"></select></label></div>
 <section class="panel" id="opening-study" hidden><h2>SPY opening test</h2><p id="opening-study-source"></p><div id="opening-study-lines"></div><small>Both rules use the first confirmed stock signal from the review onward and the same 10:15 and 10:30 ET closing prices. An idle rule holds cash.</small></section>
-<canvas id="chart" height="240" role="img" aria-label="One-minute candles, session VWAP and paper fills"></canvas>
+<div class="chart-wrap">
+  <div class="plot-tools" role="group" aria-label="Chart controls">
+    <div><button data-minutes-per-bar="1">1m</button><button data-minutes-per-bar="5">5m</button><button data-minutes-per-bar="15">15m</button><button data-minutes-per-bar="60">1h</button></div>
+    <div><button data-step="older" aria-label="Older candles">‹</button><button data-step="out" aria-label="Zoom out">−</button><button data-step="in" aria-label="Zoom in">+</button><button data-step="newer" aria-label="Newer candles">›</button><button data-step="reset">Reset</button></div>
+    <div><button data-layer="levels">Levels</button><button data-layer="heat">GEX</button><button data-step="full">Full screen</button></div>
+  </div>
+  <div class="plot"><canvas tabindex="0" id="chart" height="240" role="img" aria-label="One-minute candles, session VWAP and paper fills"></canvas><i aria-hidden="true"></i></div>
+  <div class="plot-readout"></div><div class="plot-caption"></div>
+</div>
 <div class="scrub"><label for="cursor">Inspect candle</label><input type="range" id="cursor" min="0" max="0" value="0"><output id="clock"></output></div>
 </section><section class="card decision"><div class="section-head"><h2>Agent decision</h2></div><strong class="signal" id="signal">—</strong><p id="why"></p>
 <dl id="evidence"></dl><p data-options-results>Targets of 50% or more require a rising contract bid, earlier bids at the target, stronger underlying volume and a sustained trend. Scenario gains are measured before fees.</p></section></div>

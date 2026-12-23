@@ -2,6 +2,7 @@ import {openingStudy,studyLines} from './opening-study.js';
 import {setActivity, nextPaint} from './agent-activity.js';
 import {simulate,rulesFor,marketTime,walkForward,sessionScore,wideSpread} from './paper-engine.js';
 import {sampleTape} from './paper-sample.js';
+import {chart,premiumChart} from './market-chart.js';
 import {createDesk} from './desk-view.js';
 const desk=createDesk(request);
 const $ = id=>document.getElementById(id);
@@ -34,7 +35,7 @@ function renderRuns(data, initial, current, fixed, previousDay) {
   $('scope').textContent=data.frames.length+' candles · '+result.days.length+' sessions';
   $('net').textContent=usd(m.net); tone($('net'),m.net);
   $('wins').textContent=percent(m.winRate); $('count').textContent=String(m.count); $('dd').textContent=usd(m.drawdown);
-  $('symbol-title').replaceChildren(document.createTextNode(data.symbol+' '),make('small','/ 1 min'));
+  $('symbol-title').replaceChildren(document.createTextNode(data.symbol+' '),make('small','/ Candles'));
   $('day').replaceChildren(...result.days.map(d=>opt(d.day,d.day)));
   $('day').value=result.days.some(d=>d.day===previousDay) ? previousDay : result.days.at(-1).day;
   desk.load(tape,result,initial,tape===sample);
@@ -57,7 +58,7 @@ function setDay() {
 function inspect() {
   if(!result || !segment?.length) return;
   const end=+$('cursor').value,index=segment[end],point=result.points[index],bar=tape.frames[index].bar;
-  if ($('lesson').hidden) desk.at(index);
+  if ($('lesson').hidden) { desk.at(index);scanAt(index); }
   $('clock').textContent=et(point.observedAt)+' ET'; $('signal').textContent=point.label;
   if (tape.dataMode==='iex' && point.label==='Potential' && point.side)
     $('signal').textContent=point.side>0?'Bullish watch':'Bearish watch';
@@ -77,29 +78,95 @@ function inspect() {
   $('evidence').replaceChildren(...facts.flatMap(([k,v])=>[make('dt',k),make('dd',v)]));
   draw(end);
 }
+const mainChart=chart($('chart')),practiceChart=chart($('lesson-chart'));
 function draw(end,el=$('chart'),indices=segment) {
-  const width=el.clientWidth,height=el.clientHeight;
-  if (!width || !height) return;
-  const dpr=window.devicePixelRatio||1; el.width=width*dpr; el.height=height*dpr;
-  const g=el.getContext('2d');g.scale(dpr,dpr);
-  const left=3,right=width-54,top=10,bottom=height-23;
-  const windowSize=Math.max(24,Math.min(95,Math.floor((right-left)/6)));
-  const chosen=indices.slice(Math.max(0,end-windowSize+1),end+1);
-  const bars=chosen.map(i=>tape.frames[i].bar),points=chosen.map(i=>result.points[i]);
-  const values=points.flatMap((p,j)=>[bars[j].high,bars[j].low,...(p.vwap!=null?[p.vwap]:[])]);
-  const spread=Math.max(0.05,Math.max(...values)-Math.min(...values)),min=Math.min(...values)-spread*0.12,max=Math.max(...values)+spread*0.12;
-  const y=v=>top+(max-v)/(max-min)*(bottom-top),step=(right-left)/chosen.length,x=j=>left+(j+0.5)*step;
-  const line=(ax,ay,bx,by,color)=>{g.strokeStyle=color;g.beginPath();g.moveTo(ax,ay);g.lineTo(bx,by);g.stroke();};
-  g.font='11px system-ui';g.fillStyle='#a3b4b5';
-  for(let i=0;i<5;i++){const value=min+(max-min)*i/4;line(left,y(value),right,y(value),'#2d383e');g.fillText(value.toFixed(2),right+5,y(value)+4);}
-  bars.forEach((b,j)=>{const color=b.close>=b.open?'#74d2ad':'#f29c98';g.fillStyle=color;line(x(j),y(b.high),x(j),y(b.low),color);
-    const bw=Math.max(2,step*0.64);g.fillRect(x(j)-bw/2,Math.min(y(b.open),y(b.close)),bw,Math.max(1,Math.abs(y(b.open)-y(b.close))));});
-  g.lineWidth=1.6;for(let j=1;j<points.length;j++){if(points[j-1].vwap!=null && points[j].vwap!=null)line(x(j-1),y(points[j-1].vwap),x(j),y(points[j].vwap),'#f4c677');}g.lineWidth=1;
-  points.forEach((p,j)=>{const entry=p.label==='Paper entry';if(!entry && !['Stop loss','Take profit','Session exit','Trend exit'].includes(p.label))return;
-    g.fillStyle=entry?'#c0ec80':'#f3c7e1';const py=entry?y(bars[j].low)+5:y(bars[j].high)-5;
-    g.beginPath();if(entry){g.moveTo(x(j),py-3);g.lineTo(x(j)+4,py);g.lineTo(x(j),py+3);g.lineTo(x(j)-4,py);g.closePath();}else g.arc(x(j),py,3,0,2*Math.PI);g.fill();});
-  g.fillStyle='#a3b4b5';const ticks=[0,Math.floor((bars.length-1)/2),bars.length-1];
-  for(const j of new Set(ticks)){g.textAlign=j===0?'left':j===bars.length-1?'right':'center';g.fillText(et(bars[j].time),x(j),height-3);}
+  (el===$('chart')?mainChart:practiceChart)(tape,result,indices,end);
+}
+
+let pro=false;
+function experience(full) {
+  pro=full;
+  document.body.classList.toggle('pro-mode',full);
+  $('beginner').setAttribute('aria-pressed',String(!full));$('pro').setAttribute('aria-pressed',String(full));
+  $('mode-help').textContent=full?'Full indicators, chart controls and strategy comparisons.':'Change the settings, then run the replay.';
+  $('explain-trade').open=full;
+  try {localStorage.setItem('hth-lab-mode',full?'pro':'beginner');} catch {}
+}
+$('beginner').onclick=()=>experience(false);$('pro').onclick=()=>experience(true);
+try {if (localStorage.getItem('hth-lab-mode')==='pro') experience(true);} catch {}
+
+let historyKey='';
+function scanAt(index) {
+  const p=result.points[index], f=tape.frames[index];
+  const recent=f.quotes.filter(q=>q.bid>0 && Date.parse(f.at)-Date.parse(q.time)<60000);
+  const info=[
+    ['RSI',p.rsi,p.rsi?.toFixed(1)],['VWAP',p.vwap,usd(p.vwap)],
+    ['GEX',p.gex,Intl.NumberFormat('en',{notation:'compact'}).format(p.gex)],
+    ['Dark pool',p.pool,usd(p.pool)],['Options',recent.length||null,recent.length+' quotes']
+  ];
+  const count=info.filter(([,v])=>v!=null).length;
+  const strip=$('scan-strip');strip.hidden=false;
+  $('scan-name').textContent=tape.symbol+' · '+(live?'Recorded':tape===sample?'Simulated':'Imported')+' · '+et(f.at)+' ET';
+  $('scan-caption').textContent=count+' of '+info.length+' inputs available';
+  const checks=$('scan-checks');
+  checks.replaceChildren(...info.map(([key,n,value])=>{
+    const item=make('span',(n==null?'! ':'✓ ')+key);
+    item.className=n==null?'absent':'present';
+    item.append(make('b',n==null?'Unavailable':value));return item;
+  }));
+  const changes=[];
+  for (let j=index;j>=0 && changes.length<4 && tape.frames[j].at.slice(0,10)===f.at.slice(0,10);j--) {
+    const point=result.points[j];
+    if (j!==index && result.points[j+1].label===point.label) continue;
+    const line=make('li','');
+    line.append(make('time',et(point.observedAt)),make('b',point.label),make('span',point.why));changes.unshift(line);
+  }
+  $('scan-log').replaceChildren(...changes);
+  const key=f.at+':'+p.label;
+  if (key!==historyKey && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const radar=strip.querySelector('.radar i');
+    if (radar.animate && !radar.getAnimations().length) radar.animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:850,easing:'ease-out'});
+  }
+  historyKey=key;
+}
+$('scan-details').onclick=()=>{
+  const log=$('scan-log');log.hidden=!log.hidden;
+  $('scan-details').setAttribute('aria-expanded',String(!log.hidden));
+  $('scan-details').textContent=log.hidden?'Activity ↓':'Activity ↑';
+};
+function paintPremium() {
+  if ($('lesson').hidden || !lessonTrade || !lessonFrames) return;
+  const moment=Number($('seek').value),t=lessonTrade;
+  const current=tape.frames[lessonFrames[moment]];
+  const q=current.quotes.find(q=>q.id===t.id);
+  const preview=moment<entryFrame;
+  const cost=preview?q?.ask:t.entry;
+  $('option-plot').hidden=!cost;
+  if (!cost) return;
+  const start=preview?0:entryFrame;
+  const history=lessonFrames.slice(start,moment+1).map(i=>tape.frames[i]);
+  $('bid-name').textContent=(preview?'Bid history':'Bid since entry')+' · '+usd(q?.bid);
+  premiumChart($('premium-chart'),history,t.id,cost,cost*(1-result.rules.stop/100),cost*(1+result.rules.target/100),result.rules.fee);
+}
+new ResizeObserver(paintPremium).observe($('premium-chart'));
+function decision(trade,frame,point,setup,done) {
+  const q=frame.quotes.find(q=>q.id===trade.id);
+  const price=setup?q?.ask:trade.entry;
+  const {stop,target,fee}=result.rules;
+  const expected=setup?Math.ceil((Math.max(price*stop/100,price-q.bid)*100+2*fee)*100-1e-8)/100:trade.plannedLoss;
+  const fields=[[setup?'Current ask':'Entry',price],['Stop bid',price*(1-stop/100)],['Target bid',price*(1+target/100)],['Planned loss',expected]];
+  $('decision-grid').replaceChildren(...fields.map(([name,value])=>{
+    const box=make('div',name);box.append(make('strong',usd(value)));return box;
+  }));
+  const signal=result.points[lessonFrames[entryFrame-1]];
+  const side=trade.side>0;
+  $('reason-copy').textContent='At setup, SPY was '+(side?'above':'below')+' its volume-weighted average. Momentum pointed '+(side?'up':'down')+
+    ' with RSI at '+signal.rsi.toFixed(1)+'. The recent dark-pool level supported the same direction. The agent used the '+(signal.gex<0?'negative':signal.gex>0?'positive':'flat')+
+    ' GEX threshold for this '+trade.strategy.toLowerCase()+'. '+(setup?'Prices shown use the current ask. The next quote must confirm and can change the plan.':'The fill used the next eligible ask.')+
+    ' A stop is a trigger. The sale can happen at a lower bid.';
+  $('decision-grid').hidden=done;
+  $('trade-facts').textContent=trade.id+' · '+(q?'Bid '+usd(q.bid)+' / ask '+usd(q.ask)+' · '+percent((q.ask-q.bid)/q.ask)+' spread':'Quote unavailable');
+  paintPremium();
 }
 // The lesson follows the exact observations used by the sample simulation.
 let lessonTrade, lessonFrames, entryFrame, lessonTimer, practiceExit;
@@ -202,6 +269,7 @@ function showMoment(moment) {
   $('skip-trade').hidden = !setup;
   $('continue-trade').hidden = !done || !result.trades.some((_,i)=>i!==Number($('examples').value) && !decisions.has(i));
   marketReadings(point,trade.side);
+  scanAt(index);decision(trade,frame,point,setup,done);
   const direction = trade.side>0 ? 'call' : 'put';
   const phase = setup ? 'setup' : done ? 'exit' : 'entry';
   for (const name of ['setup','entry','exit']) {
@@ -231,13 +299,11 @@ function showMoment(moment) {
   }
   let title, copy;
   if (setup) {
-    title = 'Watch for a '+direction;
+    title = (trade.side>0?'↑ Call':'↓ Put')+' · Waiting';
     const move = trade.side>0?'up':'down';
     const pattern = trade.strategy==='Breakout' ? 'SPY broke '+(trade.side>0?'above the previous five highs':'below the previous five lows') : 'SPY resumed moving '+move+' after a brief reversal';
     copy = pattern+'. The agent expects a move '+move+' and will simulate buying one '+direction+' if the next candle confirms.';
-    item('Setup',trade.strategy);
-    item('Average price · VWAP',point.vwap==null?'Unavailable':usd(point.vwap));
-    item('Paper position','Waiting');
+    item('Next step','Wait for confirmation');
   } else if (done) {
     title = trade.reason;
     copy = 'The agent sold at the available bid. '+(trade.reason==='Stop loss'?'The bid reached or fell below the stop. ':trade.reason==='Take profit'?'The bid reached or passed the target. ':'')+'The result includes both fees.';
@@ -260,8 +326,7 @@ function showMoment(moment) {
     copy = 'One contract costs 100 times the option price plus a fee. Watch the bid, the price available to sell. A stop can fill below plan.';
     item('Cost with entry fee',usd(trade.entry*100+result.rules.fee));
     item('Option bid',bid>0?usd(bid):'Unavailable');
-    item('Stop / target',usd(trade.stopBid)+' / '+usd(trade.targetBid));
-    item('Planned loss',usd(trade.plannedLoss));
+
     if (bid>0) {
       const net = Math.round(((bid-trade.entry)*100-2*result.rules.fee)*100)/100;
       item('If sold now',usd(net),net);
@@ -547,26 +612,42 @@ $('export-tape').onclick=()=>download(tape,'paper-tape.json');
 $('cursor').oninput=inspect;$('day').onchange=setDay;
 new ResizeObserver(()=>{if(!$('results').hidden && result)draw(+$('cursor').value);}).observe($('chart'));
 for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>{view=b.dataset.view;journal();if(live && ['scorecard','spread'].includes(view))void liveData();};
-function replay(){try{display(selectedTape,sampleRules(),selectedTape.seed??{});say('');}catch(e){say(e.message);}}
+function replay(){progressAt(null);try{display(selectedTape,sampleRules(),selectedTape.seed??{});say('');}catch(e){say(e.message);}}
 let replayVersion = 0;
+function progressAt(value) {
+  const stages=$('replay-stages');
+  stages.hidden=value==null;
+  if (stages.hidden) return;
+  $('replay-progress').value=value;
+  [...stages.children].slice(0,3).forEach((item,i)=>{
+    item.className=value>=i+1?'finished':value>=i?'current':'';
+  });
+}
 function stopReplay() {
+  progressAt(null);
   replayVersion++;
   $('run').disabled = false;
+  $('scan-strip').classList.remove('scanning');
 }
 async function runReplay() {
+  pauseLesson();
   const version = ++replayVersion;
   $('run').disabled = true;
+  $('scan-strip').classList.add('scanning');
   try {
     const data = selectedTape, rules = sampleRules();
     const initial = !data.rules || Object.keys(rules).every(k => rules[k] === rulesFor(data.rules)[k]) ? data.seed ?? {} : {};
+    progressAt(0);
     setActivity('running', 'Replaying minute candles and evaluating entries…');
     await nextPaint();
     if (version !== replayVersion) return;
     const current = simulate(data, rules, initial, true, true);
+    progressAt(1);
     setActivity('running', 'Comparing fills against the fixed rules…');
     await nextPaint();
     if (version !== replayVersion) return;
     const fixed = simulate(data, rules, {}, false);
+    progressAt(2);
     renderRuns(data, initial, current, fixed, null);
     say('');
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches && segment.length > 1) {
@@ -577,17 +658,19 @@ async function runReplay() {
           if (version !== replayVersion || document.hidden) { resolve(); return; }
           const progress = Math.min(1, (now - started) / 1050);
           $('cursor').value = String(Math.round(progress * (segment.length - 1)));
+          progressAt(2+progress);
           inspect();
           if (progress === 1) resolve(); else requestAnimationFrame(frame);
         }
         requestAnimationFrame(frame);
       });
     }
+    if (version === replayVersion) progressAt(3);
     if (version === replayVersion) setActivity('complete', data.dataMode==='iex' ? 'IEX stock observation replay complete.' : 'Replay complete · ' + current.summary.count + ' closed trades.');
   } catch (error) {
-    if (version === replayVersion) { setActivity('error', error.message); say(error.message); }
+    if (version === replayVersion) { progressAt(null);setActivity('error', error.message); say(error.message); }
   } finally {
-    if (version === replayVersion) $('run').disabled = false;
+    if (version === replayVersion) { $('run').disabled = false; $('scan-strip').classList.remove('scanning'); }
   }
 }
 $('run').onclick = runReplay;
@@ -626,7 +709,7 @@ async function liveData(sync=false){
     const preferred=archiveId || s.sessions.find(id=>id===s.currentSession) ||
       s.sessions.find(id=>id.startsWith(s.config.symbol+'-') && id.includes('-iex-')===stocksOnly);
     $('archives').replaceChildren(...(s.sessions.length?s.sessions.map(id=>opt(id,id)):[opt('No captured sessions','')]));
-    if(!preferred){$('results').hidden=true;$('archives').selectedIndex=-1;$('feed-state').textContent+=' · No sessions yet for this symbol and mode.';return;}
+    if(!preferred){$('scan-strip').hidden=true;$('results').hidden=true;$('archives').selectedIndex=-1;$('feed-state').textContent+=' · No sessions yet for this symbol and mode.';return;}
     $('archives').value=preferred;
     const data=await request('/api/paper/session?id='+encodeURIComponent(preferred));if(version!==modeVersion)return;
     if(data.dataMode!=='iex' && view==='spread') {
@@ -639,7 +722,7 @@ async function liveData(sync=false){
     }
     const key=preferred+' '+(data.revision??data.frames.at(-1).at);
     if(revision!==key){display(data,data.rules,data.seed,true);revision=key;}else if(['scorecard','spread'].includes(view))journal();else showAccount();
-  }catch(e){if(version!==modeVersion)return;desk.reset(true);setActivity('error',e.message);$('feed-state').textContent=e.message;$('results').hidden=true;revision='';$('start').disabled=true;$('pause').disabled=true;}
+  }catch(e){if(version!==modeVersion)return;desk.reset(true);$('scan-strip').hidden=true;setActivity('error',e.message);$('feed-state').textContent=e.message;$('results').hidden=true;revision='';$('start').disabled=true;$('pause').disabled=true;}
   finally{pollBusy=false;}
 }
 async function control(enabled){
@@ -653,6 +736,7 @@ function switchMode(forward){
   setActivity(forward?'running':'idle', forward?'Checking the forward worker…':'Ready for a paper replay.');
   pauseLesson();
   $('lesson').hidden=true;
+  $('scan-strip').hidden=true;$('lab-section').hidden=forward;
   desk.reset(forward);
   live=forward;modeVersion++;revision='';say('');$('replay-mode').setAttribute('aria-pressed',String(!live));$('forward-mode').setAttribute('aria-pressed',String(live));
   $('replay-controls').hidden=live;$('live-controls').hidden=!live;
