@@ -38,7 +38,7 @@ function renderRuns(data, initial, current, fixed, previousDay) {
   $('symbol-title').replaceChildren(document.createTextNode(data.symbol+' '),make('small','/ Candles'));
   $('day').replaceChildren(...result.days.map(d=>opt(d.day,d.day)));
   $('day').value=result.days.some(d=>d.day===previousDay) ? previousDay : result.days.at(-1).day;
-  desk.load(tape,result,initial,tape===sample);
+  desk.load(tape,result,initial,tape===sample,baseline);
   resetLesson();
   setDay(); journal();
 }
@@ -226,7 +226,8 @@ function resetLesson() {
   if ($('lesson').hidden) return;
   $('examples').replaceChildren(...result.trades.map((trade,index) =>
     opt('Trade '+(index+1)+' of '+result.trades.length+' · '+et(trade.entrySeenAt)+' ET',index)));
-  chooseTrade(0);
+  const start=fromBriefing==='practice'?result.trades.findIndex(t=>t.entrySeenAt.startsWith(result.days.at(-1).day)):0;
+  chooseTrade(Math.max(0,start));
 }
 
 function chooseTrade(index) {
@@ -744,4 +745,11 @@ function switchMode(forward){
 }
 $('replay-mode').onclick=()=>switchMode(false);$('forward-mode').onclick=()=>switchMode(true);
 document.addEventListener('visibilitychange',()=>{if(live&&!document.hidden)void liveData();});
-setInterval(()=>{if(live && !document.hidden)void liveData();},15000);replay();
+setInterval(()=>{if(live && !document.hidden)void liveData();},15000);
+let fromBriefing=new URLSearchParams(location.search).get('brief');
+if (fromBriefing==='forward' && !document.querySelector('[data-demo-route]')) switchMode(true);
+else {
+  replay();
+  if (fromBriefing==='practice') desk.showMap();
+}
+fromBriefing=null;

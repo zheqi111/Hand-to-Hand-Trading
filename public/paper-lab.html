@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101518"><title>Agent lab | Hand to Hand Trading</title><link rel="stylesheet" href="/paper-lab.css"><link rel="stylesheet" href="/outlook.css"><link rel="stylesheet" href="/experience.css"><link rel="stylesheet" href="/terminal.css"></head>
+<meta name="theme-color" content="#101518"><title>Agent lab | Hand to Hand Trading</title><link rel="stylesheet" href="/paper-lab.css"><link rel="stylesheet" href="/outlook.css"><link rel="stylesheet" href="/experience.css"><link rel="stylesheet" href="/terminal.css"><link rel="stylesheet" href="/insights.css"></head>
 <body class="agent-page lab-terminal"><header class="site-mast">
   <div class="mast-inner">
     <a class="wordmark" href="/" aria-label="Hand to Hand home"><i class="hand-mark" aria-hidden="true"></i>Hand to Hand<span>Trading</span></a>
@@ -66,6 +66,42 @@
     </div>
     <button id="desk-close">Close details ↑</button>
   </div>
+</section>
+<section class="insight-card" id="insights" hidden aria-label="Agent insights">
+  <div class="insight-head">
+    <div><h2 id="journey-title">Paper trade journey</h2><span class="insight-source" id="journey-note"></span></div>
+    <div class="view-choice">
+      <button type="button" id="map-toggle" aria-controls="market-map" aria-expanded="false">Heatmap</button>
+      <button type="button" id="evolution-toggle" aria-controls="evolution" aria-expanded="false">Performance</button>
+    </div>
+  </div>
+  <ol id="journey" aria-label="Trade stages"></ol>
+  <section id="market-map" hidden>
+    <div class="insight-head"><h3>Watchlist heatmap</h3><span id="map-source" class="insight-source"></span></div>
+    <div class="market-gauge"><strong id="pressure"></strong><meter min="0" max="1" id="gauge" aria-label="Share above VWAP"></meter><span id="breadth-count"></span></div>
+    <div id="heat-tiles"></div>
+    <div id="sectors"></div>
+    <small>Change since the opening price. Groups show equal-weight averages of these symbols. C and P count fresh call and put quotes. They do not measure trades.</small>
+    <div id="tile-read"></div>
+  </section>
+  <section id="evolution" hidden>
+    <div class="insight-head"><div><h3>Agent performance</h3><span class="insight-source" id="performance-source"></span></div>
+      <select id="performance-window" aria-label="Performance period"><option value="cursor">Through this minute</option><option value="record">Full replay · reveals results</option></select>
+    </div>
+    <p id="perf-empty"></p>
+    <div id="perf-body">
+      <div class="perf-summary" id="perf-summary"></div>
+      <div class="perf-grid">
+        <div><h4>Realized equity · paper</h4><div id="equity-chart"></div><div id="equity-axis"></div></div>
+        <div><h4>Daily P&amp;L and win rate</h4><div id="pnl-days"></div></div>
+        <div><h4>Strategy ranking</h4><div id="strategy-rank"></div></div>
+        <div><h4>Market conditions</h4><div id="regime-rank"></div></div>
+      </div>
+      <h4>Learning timeline</h4><p>Each close updates the score needed for the next matching setup. A lower threshold makes that setup easier to qualify. Scores are not win probabilities.</p>
+      <div id="threshold-log"></div>
+      <small>Closed fills after fees, excluding open positions. Fixed rules reuse the same tape without the agent’s learned adjustments. Small samples can be misleading.</small>
+    </div>
+  </section>
 </section>
 <section id="lesson" aria-label="Guided paper trade" hidden>
   <div class="lesson-top">
@@ -194,4 +230,18 @@
 <div class="plan-bridge"><div><b>Full membership</b><span>Reviewed trade plans, the results journal and the long-term stock basket.</span></div><a class="strategy-link" href="/billing?plan=full">View $26.99 plan</a></div>
 <!-- trading horizons -->
 <footer>One standard option contract per paper position. All times Eastern.<a href="/">Hand to Hand Trading</a></footer></main>
+<button type="button" id="ask-toggle" aria-controls="guide" aria-expanded="false" hidden>✦ Ask the agent</button>
+<section id="guide" aria-label="Paper trading assistant" hidden>
+  <div class="insight-head"><h2>Ask the agent</h2><button id="guide-close" type="button" aria-label="Close assistant">×</button></div>
+  <p id="guide-source"></p>
+  <div id="conversation" role="log" aria-label="Chart questions"></div>
+  <div id="ask-examples">
+    <button>Explain this chart</button><button>Why did it skip?</button><button>What if I risk $100?</button><button>Show performance</button>
+  </div>
+  <form id="ask-form">
+    <input id="question" type="text" aria-label="Question for the agent" placeholder="Ask about a ticker or risk…" autocomplete="off" maxlength="240" required>
+    <button>Ask</button>
+  </form>
+  <small>Questions stay in this browser. The assistant matches questions to chart data and paper rules. It cannot place orders.</small>
+</section>
 <script type="module" src="/paper-lab.js"></script></body></html>

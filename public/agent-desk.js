@@ -32,7 +32,13 @@ export function snapshot(tape,run,index) {
     (d.id ? q.id===d.id : contractInfo(q.id,tape.symbol,day).side===side))
     .sort((a,b)=>distance(a)-distance(b));
   const quote=quotes.find(q=>q.ask-q.bid<=q.ask*currentSpread+1e-10) ?? quotes[0];
-  return {symbol:tape.symbol,p,quote,side,closeMinute:f.closeMinute??960,rules:run.rules,eventPause:!!f.eventPause,
+  let start=index;
+  while (start>0 && tape.frames[start-1].bar.time.slice(0,10)===f.bar.time.slice(0,10) && index-start<390) start--;
+  const first=tape.frames[start].bar;
+  const open=marketTime(Date.parse(first.time)).minute===570 ? first.open : null;
+  const freshQuotes=f.quotes.filter(q=>q.bid>0 && at-Date.parse(q.time)<MINUTE);
+  const calls=freshQuotes.filter(q=>contractInfo(q.id,tape.symbol,day).side===1).length;
+  return {symbol:tape.symbol,p,quote,side,open,calls,puts:freshQuotes.length-calls,closeMinute:f.closeMinute??960,rules:run.rules,eventPause:!!f.eventPause,
     trail:run.points.slice(Math.max(0,index-44),index+1).filter(v=>v.time.slice(0,10)===p.time.slice(0,10)).map(v=>v.close)};
 }
 

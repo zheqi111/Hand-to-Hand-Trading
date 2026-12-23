@@ -3,7 +3,8 @@ import {loadJournal} from './journal-ui.js';
 import {loadBasketPreview} from './basket-preview.js';
 import {api,accountUI,reportCard,el} from './account.js';
 import {showOpeningTape} from './opening-tape.js';
-showOpeningTape();
+import {briefing} from './briefing.js';
+const samples=showOpeningTape();
 void loadBasketPreview();
 const drawer=document.querySelector('#member-workspace');
 function openLinkedSection(){
@@ -13,6 +14,7 @@ function openLinkedSection(){
 openLinkedSection();
 window.addEventListener('hashchange',openLinkedSection);
 const state=await accountUI();
+if (samples) briefing(samples,state.user);
 const research=memberResearch(state.user);
 if(location.hash.startsWith('#alert-confirm='))drawer.open=true;
 if(drawer.open) void research.load();
