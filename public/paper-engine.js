@@ -436,7 +436,17 @@ export function simulate(tape, settings = {}, seed = {}, adaptive = true, learn 
       quoteMinute.set(q.id,{bid:q.bid,time:stamp(q.time)});
     s.quoteWindow.push(quoteMinute);
     if (s.quoteWindow.length>30) s.quoteWindow.shift();
-    points.push({...(review?{review}:{}),time:f.bar.time,observedAt:f.at,close:f.bar.close,rsi:x.rsi,vwap:x.vwap,anchor,label:signal.label,why:signal.why,
+    // Capture only information already available at this minute for the desk and sizing tool.
+    const priorBars=s.bars.slice(-21,-1);
+    const normalVolume=priorBars.length>=5 ? mean(priorBars.map(b=>b.volume)) : 0;
+    const active=position ?? pending;
+    const stats=active ? model[active.key] : null;
+    const desk={direction:x.side,range:x.range/f.bar.close,
+      volumeRatio:normalVolume ? f.bar.volume/normalVolume : null,
+      equity,dailyPnl:s.dailyPnl,cash:external.capital+net-reserved-(position ? position.entry*100+rules.fee : 0),
+      id:active?.id,entry:position?.entry,key:active?.key,threshold:active?.threshold,
+      priorCount:stats?.count??0,priorReward:stats?.reward??0};
+    points.push({desk,...(review?{review}:{}),time:f.bar.time,observedAt:f.at,close:f.bar.close,rsi:x.rsi,vwap:x.vwap,anchor,label:signal.label,why:signal.why,
       trendEfficiency:x.efficiency,stockPattern:priceSetup(s.style,f.bar,x).strategy,
       stockSetups:(tape.symbol==='SPY' && minute>=600 && minute<630 && usable && barFresh && f.bar.volume>0) ?
         Object.fromEntries(['Breakout','Pullback'].map(style=>{

@@ -2,6 +2,8 @@ import {openingStudy,studyLines} from './opening-study.js';
 import {setActivity, nextPaint} from './agent-activity.js';
 import {simulate,rulesFor,marketTime,walkForward,sessionScore,wideSpread} from './paper-engine.js';
 import {sampleTape} from './paper-sample.js';
+import {createDesk} from './desk-view.js';
+const desk=createDesk(request);
 const $ = id=>document.getElementById(id);
 const usd = n=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
 const num = n=>n == null ? 'Unavailable' : n.toLocaleString('en-US',{maximumFractionDigits:2});
@@ -35,6 +37,7 @@ function renderRuns(data, initial, current, fixed, previousDay) {
   $('symbol-title').replaceChildren(document.createTextNode(data.symbol+' '),make('small','/ 1 min'));
   $('day').replaceChildren(...result.days.map(d=>opt(d.day,d.day)));
   $('day').value=result.days.some(d=>d.day===previousDay) ? previousDay : result.days.at(-1).day;
+  desk.load(tape,result,initial,tape===sample);
   resetLesson();
   setDay(); journal();
 }
@@ -54,6 +57,7 @@ function setDay() {
 function inspect() {
   if(!result || !segment?.length) return;
   const end=+$('cursor').value,index=segment[end],point=result.points[index],bar=tape.frames[index].bar;
+  if ($('lesson').hidden) desk.at(index);
   $('clock').textContent=et(point.observedAt)+' ET'; $('signal').textContent=point.label;
   if (tape.dataMode==='iex' && point.label==='Potential' && point.side)
     $('signal').textContent=point.side>0?'Bullish watch':'Bearish watch';
@@ -187,6 +191,7 @@ function showMoment(moment) {
   const slider = $('seek');
   slider.value = moment;
   const index = lessonFrames[moment];
+  desk.at(index);
   const point = result.points[index];
   const frame = tape.frames[index];
   const trade = lessonTrade;
@@ -606,6 +611,7 @@ async function liveData(sync=false){
   if(!live||pollBusy)return;pollBusy=true;const version=modeVersion;
   try{
     const s=await request('/api/paper');if(version!==modeVersion)return;
+    void desk.refresh(s.config);
     const stocksOnly = !s.feeds.whales;
     const mode = stocksOnly ? 'IEX stock monitor · Reviewed GEX uploads' : 'SIP and OPRA paper trading · Unusual Whales';
     const state = [mode,s.feedWarning,s.feeds.alpaca ? '' : 'Alpaca paper key and secret required',s.status,s.lastCheck ? 'Last check '+et(s.lastCheck)+' ET' : '',stocksOnly ? '' : s.quoteStatus].filter(Boolean).join(' · ');
@@ -633,7 +639,7 @@ async function liveData(sync=false){
     }
     const key=preferred+' '+(data.revision??data.frames.at(-1).at);
     if(revision!==key){display(data,data.rules,data.seed,true);revision=key;}else if(['scorecard','spread'].includes(view))journal();else showAccount();
-  }catch(e){if(version!==modeVersion)return;setActivity('error',e.message);$('feed-state').textContent=e.message;$('results').hidden=true;revision='';$('start').disabled=true;$('pause').disabled=true;}
+  }catch(e){if(version!==modeVersion)return;desk.reset(true);setActivity('error',e.message);$('feed-state').textContent=e.message;$('results').hidden=true;revision='';$('start').disabled=true;$('pause').disabled=true;}
   finally{pollBusy=false;}
 }
 async function control(enabled){
@@ -647,9 +653,11 @@ function switchMode(forward){
   setActivity(forward?'running':'idle', forward?'Checking the forward worker…':'Ready for a paper replay.');
   pauseLesson();
   $('lesson').hidden=true;
+  desk.reset(forward);
   live=forward;modeVersion++;revision='';say('');$('replay-mode').setAttribute('aria-pressed',String(!live));$('forward-mode').setAttribute('aria-pressed',String(live));
   $('replay-controls').hidden=live;$('live-controls').hidden=!live;
   if(live){$('results').hidden=true;void liveData(true);}else replay();
 }
 $('replay-mode').onclick=()=>switchMode(false);$('forward-mode').onclick=()=>switchMode(true);
+document.addEventListener('visibilitychange',()=>{if(live&&!document.hidden)void liveData();});
 setInterval(()=>{if(live && !document.hidden)void liveData();},15000);replay();

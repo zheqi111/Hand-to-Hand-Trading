@@ -4,6 +4,7 @@ import {memberSession,forwardRecord} from './forward-record.mjs';
 import {openingStudy} from './public/opening-study.js';
 import {randomUUID} from 'node:crypto';
 import {makeFeed} from './paper-feed.mjs';
+import {snapshot,universe,checkEvent,inWindow} from './public/agent-desk.js';
 import {connectQuotes} from './paper-stream.mjs';
 import {marketTime, rulesFor, simulate, sessionScore, wideSpread} from './public/paper-engine.js';
 
@@ -189,7 +190,7 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
         const known=new Set(tape.frames.flatMap(f=>[f.bar.time,...(f.repairs??[]).map(b=>b.time)]).map(Date.parse));
         for (const frame of result.frames) {
           const repairs=frame.repairs?.filter(b=>!known.has(Date.parse(b.time)));
-          tape.frames.push({...frame,repairs,account,reviewPremiumTargets:true,entryRiskChecked:true,entriesPaused:!config.enabled,cancelBefore:config.lastPausedAt??0});
+          tape.frames.push({...frame,repairs,account,reviewPremiumTargets:true,entryRiskChecked:true,entriesPaused:!config.enabled || inWindow(frame.at,config.event),eventPause:inWindow(frame.at,config.event),cancelBefore:config.lastPausedAt??0});
           known.add(Date.parse(frame.bar.time));
         }
         await persist(id,tape);status=result.status;
@@ -303,6 +304,45 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
     }
     return {feedWarning,config:{...config,rules:rulesFor(config.rules)},status,quoteStatus,lastCheck,feeds,currentSession,sessions:await ids()};
   }
+  // Each visible forward desk shares one scan per market minute. Only the worker writes fills.
+  let scanCache,scanJob;
+  const observed=new Map();
+  async function scan() {
+    await ready;
+    const minute=Math.floor(now()/60000);
+    if (scanJob) return scanJob;
+    if (scanCache?.minute===minute) return scanCache;
+    const {day}=marketTime(now()),{alpaca,whales}=feed.configured(),rules=config.rules;
+    const active=config.symbol;
+    async function watch(symbol) {
+      if (!alpaca) return {symbol,status:'Feed unavailable'};
+      const prior=observed.get(symbol);
+      const tape=prior?.day===day && prior.full===whales ? prior :
+        {day,full:whales,symbol,source:'Watchlist',frames:[],seed:whales?(await openingSeed(symbol,rules,day)).seed:{}};
+      const last=tape.frames.at(-1);
+      const update=await feed.collect(symbol,last?.bar.time,tape.contract,history);
+      if (!update.frames.length) return {symbol,status:update.status==='Market closed' || update.status==='Outside regular session' ? 'Closed':'Awaiting bar'};
+      const latest=update.frames.at(-1);
+      if (symbol===active) {
+        const saved=await session(sessionId(symbol,day,!whales));
+        if (saved?.frames.at(-1)?.bar.time===latest.bar.time) {
+          const run=simulate(saved,saved.rules,saved.seed,true,true,{continueRecorded:true});
+          return {...snapshot(saved,run,run.points.length-1),worker:true};
+        }
+      }
+      const next={...tape,frames:[...tape.frames,...update.frames.map(f=>({...f,
+        entriesPaused:inWindow(f.at,config.event),eventPause:inWindow(f.at,config.event)}))]};
+      const run=simulate(next,rules,next.seed);
+      next.contract=run.position?.id??run.pending?.id;
+      observed.set(symbol,next);
+      return snapshot(next,run,run.points.length-1);
+    }
+    scanJob=Promise.allSettled(universe.map(watch)).then(results=>{
+      const rows=results.map((r,i)=>r.status==='fulfilled'?r.value:{symbol:universe[i],status:'Feed unavailable'});
+      return scanCache={minute,rows,rules,full:whales,asOf:new Date(now()).toISOString()};
+    }).finally(()=>{scanJob=null;});
+    return scanJob;
+  }
   async function route(req,url,json) {
     const path = url.pathname;
     if (path === '/api/paper' && req.method === 'GET') return json(200,await info());
@@ -314,11 +354,23 @@ export function paperRunner(root, history, {feed = makeFeed(), now = Date.now, s
       const tape = await session(id);
       return tape ? json(200,tape) : json(404,{error:'Session not found.'});
     }
-    if (path === '/api/paper/control' && req.method === 'POST') {
+    if (path === '/api/paper/scanner' && req.method === 'GET') return json(200,await scan());
+    if (['/api/paper/control','/api/paper/event'].includes(path) && req.method === 'POST') {
       if (!req.headers['content-type']?.startsWith('application/json')) return json(415,{error:'JSON required.'});
       let raw = '';
       for await (const chunk of req) {raw += chunk; if (raw.length>2000) return json(413,{error:'Settings too large.'});}
-      try {await control(JSON.parse(raw));}
+      try {
+        if (path==='/api/paper/event') {
+          const event=checkEvent(JSON.parse(raw).event);
+          await serial(async()=>{
+            const next={...config,event};
+            await save(controlPath,next);
+            config=next; generation++; scanCache=null;
+          });
+          return json(200,{event});
+        }
+        await control(JSON.parse(raw));scanCache=null;
+      }
       catch(error) {return json(400,{error:error.message});}
       if (config.enabled) void poll();
       return json(200,await info());
