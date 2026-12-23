@@ -32,7 +32,7 @@ export function snapshot(tape,run,index) {
     (d.id ? q.id===d.id : contractInfo(q.id,tape.symbol,day).side===side))
     .sort((a,b)=>distance(a)-distance(b));
   const quote=quotes.find(q=>q.ask-q.bid<=q.ask*currentSpread+1e-10) ?? quotes[0];
-  return {symbol:tape.symbol,p,quote,side,rules:run.rules,eventPause:!!f.eventPause,
+  return {symbol:tape.symbol,p,quote,side,closeMinute:f.closeMinute??960,rules:run.rules,eventPause:!!f.eventPause,
     trail:run.points.slice(Math.max(0,index-44),index+1).filter(v=>v.time.slice(0,10)===p.time.slice(0,10)).map(v=>v.close)};
 }
 

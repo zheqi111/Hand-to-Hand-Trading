@@ -50,6 +50,24 @@ for (const id of ['expand-reports','collapse-reports']) {
     }
   };
 }
+function performanceBars(title,basket,spy) {
+  const fig=node('figure','');
+  fig.className='performance-plot';
+  fig.append(node('figcaption',title));
+  const scale=Math.max(Math.abs(basket),Math.abs(spy),0.0001);
+  for (const [name,value] of [['Basket',basket],['SPY',spy]]) {
+    const row=node('div',''),track=node('span',''),bar=node('i','');
+    track.className='bar';
+    track.setAttribute('aria-hidden','true');
+    bar.style.width=(Math.abs(value)/scale*50)+'%';
+    if (value<0) {bar.style.right='50%';bar.className='falling';}
+    else bar.style.left='50%';
+    track.append(bar);
+    row.append(node('span',name),track,node('output',(value>0?'+':'')+(100*value).toFixed(2)+'%'));
+    fig.append(row);
+  }
+  return fig;
+}
 function showHistory() {
   const history=state.history || [],host=el('track-table'),summary=el('track-summary');
   host.replaceChildren();
@@ -62,13 +80,14 @@ function showHistory() {
   const table=document.createElement('table'),head=table.createTHead().insertRow();
   for (const label of ['Tracked from','Entry close','Checkpoint','Measured on','Basket return','SPY return','Difference','Positive holdings','Starting allocation']) head.append(node('th',label));
   const body=table.createTBody();
-  let mature=0,beats=0;
+  let mature=0,beats=0,latest;
   for (const record of [...history].reverse()) {
     for (const months of [3,6,12]) {
       const result=benchmarkAllocation(record,budget,mode,months);
       if (result && months===record.months) {mature++;if(result.excess>1e-12)beats++;}
       if (el('checkpoint').value !== 'all' && Number(el('checkpoint').value) !== months) continue;
       const row=body.insertRow(),mark=record.marks[months];
+      if (result && mark && (!latest || latest.date<mark.date)) latest={date:mark.date,months,result};
       const allocation=result?[...result.positions.map(p=>p.symbol+' '+usd(p.amount)),'Cash '+usd(result.cash)].join(', '):null;
       for (const value of [record.trackedAt.slice(0,10)+(record.publishedAt?'':' / first observed'),record.entry?.date || 'Pending',
         months+' months',mark?.date || record.status,result?pct(result.basketReturn):'Pending',result?pct(result.spyReturn):'Pending',
@@ -78,6 +97,8 @@ function showHistory() {
   }
   summary.textContent=usd(budget)+' in '+(mode==='whole'?'whole shares':'fractional shares')+'. '+beats+' of '+mature+
     ' completed baskets beat SPY at the selected research horizon. '+(history.length-mature)+' awaiting a result.';
+  if (latest) host.append(performanceBars('Published basket · '+latest.months+' months through '+latest.date,
+    latest.result.basketReturn,latest.result.spyReturn));
   host.append(table);
 }
 el('checkpoint').addEventListener('change', showHistory);
@@ -318,6 +339,9 @@ function renderSaved(records) {
     const scroll = document.createElement('div');
     scroll.className = 'portfolio-scroll';
     scroll.append(table);
+    const recent=records.filter(r=>r.mark && r.total>0).sort((a,b)=>b.savedAt.localeCompare(a.savedAt))[0];
+    if (recent) host.append(performanceBars('Saved '+recent.savedAt.slice(0,10)+' · through '+recent.mark.date,
+      recent.mark.value/recent.total-1,recent.mark.benchmark/recent.total-1));
     host.append(scroll);
   }
   for (const r of records) {

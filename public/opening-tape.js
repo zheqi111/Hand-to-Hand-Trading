@@ -3,11 +3,14 @@ import {sampleTape} from './paper-sample.js';
 const dollars = new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'});
 const clock = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false});
 
+import {ticker,sessionTime} from './terminal.js';
 export function showOpeningTape() {
+  const strip=ticker(document.getElementById('prices'));
+  const samples=['SPY','QQQ','NVDA','TSLA','AMD','AAPL'].map(symbol=>sampleTape(symbol));
   const canvas = document.getElementById('tape-chart');
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const bars = sampleTape().frames.slice(0, 90).map(frame => frame.bar);
+  const bars = samples[0].frames.slice(0, 90).map(frame => frame.bar);
   const quote = document.getElementById('tape-close');
   const delta = document.getElementById('tape-delta');
   const ranges = document.querySelectorAll('[data-minutes]');
@@ -39,6 +42,9 @@ export function showOpeningTape() {
     document.getElementById('session-low').textContent = dollars.format(low);
     const selected = Number(slider.value) - 1;
     const bar = series[selected];
+    const i=inspector.open ? selected : minutes-1;
+    strip(samples.map(t=>({symbol:t.symbol,close:t.frames[i].bar.close,base:t.frames[0].bar.open})),
+      'Simulated · from open',sessionTime(samples[0].frames[i].at));
     document.getElementById('minute-reading').textContent = clock.format(new Date(bar.time)) + ' ET · Open ' + dollars.format(bar.open) + ' · Close ' + dollars.format(bar.close) + ' · Volume ' + bar.volume.toLocaleString('en-US');
     document.getElementById('minute-back').disabled = selected === 0;
     document.getElementById('minute-next').disabled = selected === minutes - 1;

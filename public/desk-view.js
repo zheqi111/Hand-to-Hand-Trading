@@ -27,7 +27,9 @@ function spark(values) {
   canvas.setAttribute('aria-label',values.length+' minute closes from '+usd(values[0])+' to '+usd(values.at(-1)));
 }
 
+import {ticker,sessionTime} from './terminal.js';
 export function createDesk(request) {
+  const strip=ticker($('prices'));
   const body=$('desk').querySelector('.desk-body'), tabs=[...document.querySelectorAll('[data-panel]')];
   let live=false,panel='',focus='SPY',source='',replay=[],rows=[],archive,index=0,experiments;
   let event='',version=0,refreshing=false,lastMinute=-1,settings='',sampleRuns;
@@ -40,7 +42,7 @@ export function createDesk(request) {
     $('size-balance').value=rules.balance;$('size-limit').value=rules.dailyLoss;
   }
   function reset(forward) {
-    version++;live=forward;archive=null;experiments=null;rows=[];replay=[];event='';settings='';
+    strip([]);version++;live=forward;archive=null;experiments=null;rows=[];replay=[];event='';settings='';
     lastMinute=-1;refreshing=false;$('desk').hidden=true;$('event-at').value='';
     $('event-save').textContent=live?'Save worker pause':'Test pause';
     $('event-save').disabled=$('event-clear').disabled=false;
@@ -85,6 +87,7 @@ export function createDesk(request) {
     try {
       const scan=await request('/api/paper/scanner');
       if (version!==stamp) return;
+      if (!Array.isArray(scan.rows)) throw new Error("Scanner unavailable");
       rows=scan.rows;defaults(scan.rules);lastMinute=minute;
       source='Forward watch · '+(scan.full?'SIP + OPRA':'IEX stocks')+' · '+clock.format(new Date(scan.asOf))+' ET';
     } catch {
@@ -172,6 +175,13 @@ export function createDesk(request) {
     const {list,above,count}=rank(rows,inputs(),event,live?Date.now():undefined);
     const row=list.find(r=>r.symbol===focus)??list[0];
     const {symbol,p,status,risk}=row;
+    const fresh=list.find(v=>v.p);
+    const quotes=rows.map(v=>{
+      const hit=list.find(x=>x.symbol===v.symbol);
+      return {symbol:v.symbol,close:hit.p?.close,base:hit.trail?.[0],status:hit.status};
+    });
+    strip(quotes, (live?'Forward':replay.length>1?'Simulated':'Imported')+' · up to 45m',
+      fresh?sessionTime(fresh.p.observedAt,fresh.closeMinute):'No current bar');
     put('desk-source',source+(live?'':' · '+p.time.slice(0,10)+' · '+clock.format(new Date(p.observedAt))+' ET'));
     put('breadth',count>1?above+' of '+count+' above VWAP':live?'Updates each minute':'Single symbol');
     put('focus-status',symbol+' · '+status);
