@@ -324,6 +324,10 @@ export function outlookRoutes(root,options={}) {
     });
     return updated ? json(200,{updated:true}) : json(409,{error:'The selected report changed or its forecast window ended. Refresh before reviewing it.'});
   }
+  route.hasBasket=async()=>{
+    const states=await Promise.all(horizons.map(months=>readState(join(folder,'stock.basket-'+months+'.json'))));
+    return states.some(({published:b})=>currentBasket(b,clock()) && b.stocks.filter(isStockCandidate).length>=3);
+  };
   route.basketEvents=async()=>{
     const events=[];
     for (const months of horizons) {

@@ -1,3 +1,4 @@
+import {signalDesk} from './signal-desk.mjs';
 import {memberAlerts} from './member-alerts.mjs';
 import {workspaceAccess} from './access.mjs';
 import {outlookRoutes} from './news-outlook.mjs';
@@ -27,6 +28,9 @@ files['/opening-tape.js']='opening-tape.js';
 files['/agent-activity.js']='agent-activity.js';
 for (const asset of ['opening-study.js','member-research.js']) files['/'+asset]=asset;
 files['/agent-lab']='paper-lab.html';
+files['/practice']='customer.html';
+files['/market.js']='market.js';
+files['/market.css']='market.css';
 for (const asset of ['insights.css','trade-insights.js','insights-view.js','briefing.js','terminal.css','terminal.js','market-chart.js','agent-desk.js','desk-view.js','paper-engine.js','paper-sample.js','paper-lab.js','paper-lab.css']) files['/'+asset]=asset;
 const horizons = [
   {path:'/research/day-trading', label:'Day trading', file:'paper-lab.html'},
@@ -42,7 +46,7 @@ function renderHorizonNav(path) {
   return '<nav class="horizon-nav" aria-label="Trading horizon"><strong>Trading horizon</strong>'+links.join('')+'</nav>';
 }
 const calendar=calendarFeed();
-export function createServer(dataDir, {outlookOptions,config=launchConfig(),accountOptions}={}){
+export function createServer(dataDir, {outlookOptions,config=launchConfig(),accountOptions,signalOptions}={}){
  dataDir ??= config.dataDir ? pathToFileURL(resolve(config.dataDir)+sep) : new URL('./data/gex/',import.meta.url);
  async function history(){
   await mkdir(dataDir,{recursive:true});
@@ -50,7 +54,12 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
   const records=await Promise.all(names.map(n=>readFile(resolve(fileURLToPath(dataDir),n),'utf8').then(JSON.parse)));
   return records.sort((a,b)=>Date.parse(b.asOf)-Date.parse(a.asOf)||Date.parse(b.savedAt)-Date.parse(a.savedAt));
  }
- const access=workspaceAccess(fileURLToPath(dataDir),config,accountOptions);
+ const signals=signalDesk(signalOptions);
+ const access=workspaceAccess(fileURLToPath(dataDir),config,{...accountOptions,
+   catalogReady:async()=> {
+     const basket=await outlook.hasBasket();
+     return {long_term:basket,full:await signals.ready()};
+   }});
  const analyst=photoRoutes(fileURLToPath(dataDir),history);
  const outlook=outlookRoutes(fileURLToPath(dataDir),outlookOptions);
  const paper=paperRunner(fileURLToPath(dataDir),history);
@@ -68,6 +77,10 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
   if(config.secure)res.setHeader('Strict-Transport-Security','max-age=31536000');
   try{
    const url=new URL(req.url,config.origin);
+   if(url.pathname==='/api/market/signals'){
+     if(req.method!=='GET')return json(405,{error:'GET required.'});
+     return json(200,await signals.view(await access.current(req)));
+   }
    if(url.pathname==='/api/economic-calendar' && req.method==='GET')return json(200,await calendar());
    if(url.pathname==='/api/customer/alerts') return await alerts.route(req,url,await access.current(req),json);
    if(url.pathname==='/api/customer/forward-record'){
@@ -91,7 +104,7 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
    if(url.pathname.startsWith('/api/gex')||url.pathname.startsWith('/api/analyst')){const user=await access.current(req);if(user?.role!=='admin')return json(user?403:401,{error:'Administrator sign-in required.'});}
    if(url.pathname==='/api/admin/reports'){const user=await access.current(req);if(user?.role!=='admin')return json(user?403:401,{error:'Administrator sign-in required.'});if(req.method!=='GET')return json(405,{error:'GET required.'});return json(200,{reports:await readReports(fileURLToPath(dataDir))});}
    if(await analyst(req,url,json))return;
-   if(url.pathname==='/api/status')return json(200,{mode:'manual',gex:'user_snapshots',news:process.env.OPENAI_API_KEY?'on_demand_configured':'not_connected',execution:'disabled'});
+   if(url.pathname==='/api/status')return json(200,{mode:'manual',signals:'minute_scanner',gex:'user_snapshots',news:process.env.OPENAI_API_KEY?'on_demand_configured':'not_connected',execution:'disabled'});
    if(url.pathname==='/api/gex'&&req.method==='POST'){
     if(!req.headers['content-type']?.startsWith('application/json'))return json(415,{error:'JSON required.'});
     let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>300000)return json(413,{error:'Snapshot too large.'});}
@@ -124,14 +137,23 @@ export function createServer(dataDir, {outlookOptions,config=launchConfig(),acco
    let body=await readFile(new URL('./public/'+file,import.meta.url));
    if(file.endsWith('.html')) {
      body=body.toString('utf8').replace('<!-- trading horizons -->',renderHorizonNav(url.pathname));
+     if(url.pathname==='/'){
+       const desk=await readFile(new URL('./public/market.html',import.meta.url),'utf8');
+       const start=body.indexOf('<section id="briefing"'),end=body.indexOf('<section id="basket-preview"');
+       if(start<0 || end<start) throw Error('Home template unavailable');
+       body=(body.slice(0,start)+desk+body.slice(end))
+         .replace('Choose your strategy','Stock signals')
+         .replace('</head>','<link rel="stylesheet" href="/market.css"></head>')
+         .replace('</body>','<script type="module" src="/market.js"></script></body>');
+     }
      const selected=horizons.find(h=>h.path===url.pathname);
      if(selected?.file==='paper-lab.html') body=body.replace('Day Trade <span>Agent Lab</span>',selected.label+' <span>Agent Lab</span>');
    }
    res.writeHead(200,{'Content-Type':types[file.split('.').pop()]+'; charset=utf-8','X-Content-Type-Options':'nosniff'});res.end(body);
   }catch(error){if(error instanceof RequestError)return json(error.status,{error:error.message});json(500,{error:'Unable to read or save local data. Check the server and try again.'});}
  });
- server.on('listening',()=>{paper.start();outlook.start();alerts.start();});
- server.on('close',()=>{paper.stop();outlook.stop();alerts.stop();});
+ server.on('listening',()=>{if(config.production || signalOptions) signals.start();paper.start();outlook.start();alerts.start();});
+ server.on('close',()=>{signals.stop();paper.stop();outlook.stop();alerts.stop();});
  return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

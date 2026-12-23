@@ -1,0 +1,31 @@
+<section id="signal-desk" aria-labelledby="desk-title">
+  <div class="stock-heading">
+    <div><div class="stock-kicker">U.S. EQUITIES &nbsp; / &nbsp; REGULAR SESSION</div>
+    <h1 id="desk-title">Stock <em>signals</em></h1></div>
+    <div class="stock-live"><span id="stock-health" role="status">Connecting to market data</span><small id="stock-time">Checking session hours…</small></div>
+  </div>
+  <div class="stock-grid">
+    <article class="stock-main">
+      <div class="stock-top"><strong>Intraday scanner</strong><button type="button" id="stock-refresh">Refresh</button></div>
+      <div id="signal-summary" aria-live="polite">Checking the latest completed minute…</div>
+      <div id="stock-results"></div>
+      <div class="stock-steps" id="stock-method"><span>01 &nbsp; Price above VWAP</span><span>02 &nbsp; Breakout</span><span>03 &nbsp; Volume confirmation</span></div>
+      <details><summary>How to read a setup</summary>
+        <p>The scanner looks for a close above the prior five highs and the volume-weighted average price since the open. It checks 14 price changes for momentum and requires volume at least 20% above the prior 14-minute average.</p>
+        <p>Watch long means look for a retest of the breakout level. Wait if it fails. The stop is one average true range below the trigger. The target is two ranges above. Each idea expires at the next minute boundary. These levels are reference points, not guaranteed fills.</p>
+      </details>
+      <small>Alpaca IEX · One exchange · One-minute bars · No brokerage orders</small>
+    </article>
+    <aside class="stock-side">
+      <div class="stock-kicker" id="stock-plan">FULL MEMBERSHIP</div>
+      <h2 id="stock-pitch">See the setup and the risk</h2>
+      <p id="stock-detail">Follow SPY, QQQ, NVDA, TSLA, AMD and AAPL. Each qualifying setup includes a trigger, a stop, a target and the reason it appeared.</p>
+      <a id="stock-cta" href="/billing?plan=full">View plans · $26.99 / month ↗</a>
+      <small id="stock-terms">Monthly renewal until canceled. No trade is also a possible outcome.</small>
+      <a class="stock-link" href="/billing#account" id="stock-login">Member sign in →</a>
+    </aside>
+  </div>
+  <div class="stock-foot"><div><b>Economic calendar</b><span id="market-event">Checking BLS releases…</span></div><a href="https://www.bls.gov/schedule/news_release/" rel="noopener" target="_blank">BLS schedule ↗</a></div>
+  <p class="stock-risk">Automated stock research for a general audience. It does not consider your finances. Trading can result in losses. Verify prices with your broker.</p>
+  <div class="stock-links"><a href="/research/stock-portfolio">Long-term portfolio ↗</a><a href="#member-workspace">Reviewed research ↓</a><a href="/practice">Practice with simulated data →</a></div>
+</section>

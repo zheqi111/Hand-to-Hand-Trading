@@ -9,14 +9,24 @@ for (const card of document.querySelectorAll('[data-tier]')) {
 }
 const returned = new URLSearchParams(location.search).get('checkout');
 async function load() {
-  const {user,billingConnected,billingTestMode}=await accountUI();
+  const {user,billingConnected,billingTestMode,plans}=await accountUI();
+  const selling=Boolean(plans?.full || plans?.long_term);
+  for (const card of document.querySelectorAll('[data-tier]')) {
+    const enabled=plans?.[card.dataset.tier];
+    if (!enabled) {
+      card.querySelector('.pick-plan').hidden=true;
+      const status=document.createElement('p');
+      status.textContent='New subscriptions paused. No charge will be made.';
+      card.append(status);
+    }
+  }
   el('sandbox-note').hidden = !billingTestMode;
-  el('checkout-notice').hidden = billingConnected;
+  el('checkout-notice').hidden = selling;
   if (!billingConnected || (user && user.role !== 'customer')) {
     for (const link of document.querySelectorAll('.pick-plan')) link.hidden = true;
   }
   if (!user || user.role !== 'customer') {
-    el('billing-status').textContent=!billingConnected ? 'Checkout is currently unavailable.' :
+    el('billing-status').textContent=!selling && !user ? 'Checkout is currently unavailable.' :
       user ? 'Sign in with a customer account to subscribe.' : 'Sign in to start or manage your membership.';
     el('sign-in').hidden=Boolean(user);
     return;
@@ -30,6 +40,7 @@ async function load() {
     let label=active?(plan.tier==='long_term'?'Your long-term membership is active.':'Your full membership is active.'):existing?'Review your payment status in Manage billing.':'Your membership is inactive.';
     if (active && plan.cancelAtEnd) label=plan.endsAt?'Your membership ends on '+new Date(plan.endsAt*1000).toLocaleDateString()+'.':'Your membership ends after this billing period.';
     if (!plan.connected) label+=' Billing is currently unavailable.';
+    else if (!existing && !active && !plan.available.full && !plan.available.long_term) label+=' New subscriptions are paused.';
     else if (returned==='complete' && !active && !existing) label='Waiting for Stripe to confirm your membership.';
     el('billing-status').textContent=label;
     el('checkout').hidden=!plan.available.full || existing || active;
