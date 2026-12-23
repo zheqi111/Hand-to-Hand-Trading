@@ -95,7 +95,8 @@ body #desk,body #lesson {border-color:var(--border);background:#101920}
 body #desk .desk-tabs {background:var(--border)}
 body #desk .desk-tabs button {background:#131f28;color:#a4b9c9}
 body #desk .desk-tabs button:hover,body #desk .desk-tabs button[aria-expanded=true] {background:#192d38}
-body #desk .desk-tabs button b {font-size:.94rem}
+body #desk .desk-tabs button b {font-size:.92rem}
+#risk-heading {display:block;padding-right:10px;overflow-wrap:anywhere}
 body #lesson {margin-bottom:22px}
 body #lesson .lesson-top {padding:14px 20px}
 body #lesson .lesson-top h2 {font-size:1.35rem}
@@ -131,7 +132,6 @@ body .plot-tools button:is([aria-pressed=true],:hover:not(:disabled)) {backgroun
 body .chart-wrap:is(:fullscreen,.wide-plot) .plot :is(canvas,#lesson-chart) {height:100%;position:absolute;inset:0}
 body:has(.wide-plot) {overflow:hidden}
 body:not(.pro-mode) #lesson :is(.plot-caption,.plot-readout,.option-plot,[data-layer],#checks,#momentum) {display:none}
-body:not(.pro-mode) #lesson .chart-wrap:is(:fullscreen,.wide-plot) :is(.plot-caption,.plot-readout,[data-layer]) {display:block}
 .option-plot {padding:10px 0 0}
 .option-plot>div {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--sub);font-size:.77rem}
 .option-plot strong {color:var(--ice)}
